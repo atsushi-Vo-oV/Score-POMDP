@@ -35,6 +35,7 @@ def validate(config):
         "langevin_observation_anchor_steps": {"initial"},
         "transition_persistence_init": {None}, "initial_score_projection_precision": {None},
         "belief_replay": {"sequence"}, "prediction_replay": {"same"},
+        "future_prediction_steps": {0},
         "energy_network_kind": {"mlp"}, "head_network_kind": {"mlp"},
         "trunk_network_kind": {"mlp"}, "policy_head_kind": {"mlp"},
         "reward_prediction_coef": {0.0}, "observation_prediction_coef": {0.0},

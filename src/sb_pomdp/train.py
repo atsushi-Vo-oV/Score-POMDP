@@ -38,6 +38,7 @@ from .envs import ActionSpec, make_env
 from .initialization import initialize_model
 from .networks import AlphaPoolBeliefEncoder, NetworkKinds, use_network_kinds
 from .policies import ScoreBeliefActorCritic
+from .future_prediction import score_future_prediction, score_future_states
 from .ppo import control_conditions, encode_conditions, update_ppo, value_from_conditions
 from .prediction_schedule import PredictionSchedule, random_actions
 from .score_curl import curl_coefficient, curl_enabled, curl_metric_fields
@@ -1926,6 +1927,15 @@ def train_single(
         if "self_imitation" not in checkpoint:
             raise ValueError("enabled self-imitation requires replay state in the resume checkpoint")
         imitation.load_state_dict(checkpoint["self_imitation"])
+    # Opt-in prediction of the later observations (off: nothing is built, no random numbers drawn).
+    future = score_future_prediction(
+        model,
+        model_config,
+        action_feature_dim=first_environment.action_spec.feature_dim,
+        observation_dim=first_environment.observation_dim,
+        seed=seed,
+        device=device,
+    )
     parameter_count = sum(parameter.numel() for parameter in model.parameters())
     LOGGER.info("Model parameters: %d", parameter_count)
 
@@ -1965,6 +1975,10 @@ def train_single(
             optimizer.load_state_dict(checkpoint["optimizer"])
         except (TypeError, ValueError, RuntimeError, KeyError) as exc:
             raise ValueError("resume checkpoint model or optimizer state is incompatible") from exc
+        if future is not None:
+            if "future_prediction" not in checkpoint:
+                raise ValueError("model.future_prediction_steps needs its state in the resume checkpoint")
+            future.load_state_dict(checkpoint["future_prediction"])
         try:
             (
                 context,
@@ -2059,6 +2073,8 @@ def train_single(
         )
         if imitation is not None:
             payload["self_imitation"] = imitation.state_dict()
+        if future is not None:
+            payload["future_prediction"] = future.state_dict()
         return payload
 
     for update in range(start_update + 1, total_updates + 1):
@@ -2460,15 +2476,30 @@ def train_single(
                 ),
                 "score_curl_seed": seed, "score_curl_update": update,
             }
-        ppo_metrics = update_ppo(
-            model,
-            optimizer,
-            rollout,
-            model_config,
-            ppo_config,
-            objective=phase if phase in {"ppo", "critic"} else "prediction",
-            **curl_kwargs,
-        )
+        future_phase = future is not None and phase == "ppo"
+        if future_phase:
+            future.freeze_belief(True)
+        try:
+            ppo_metrics = update_ppo(
+                model,
+                optimizer,
+                rollout,
+                model_config,
+                ppo_config,
+                objective=phase if phase in {"ppo", "critic"} else "prediction",
+                **curl_kwargs,
+            )
+        finally:
+            if future_phase:
+                future.freeze_belief(False)
+        if future_phase:
+            future_nll = future.train_on(
+                score_future_states(model, rollout, model_config, future.settings),
+                observations=rollout.observations,
+                previous_actions=rollout.previous_actions,
+                episode_starts=rollout.initial,
+            )
+            LOGGER.info("future_prediction update=%d nll=%.4f", update, future_nll)
         imitation_metrics = None
         if imitation is not None:
             imitation_metrics = (

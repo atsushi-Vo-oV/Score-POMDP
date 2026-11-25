@@ -39,6 +39,7 @@ from .networks import (
     ObservationPredictor,
     use_network_kinds,
 )
+from .future_prediction import recurrent_future_prediction, recurrent_future_states
 from .ppo import (
     PPOMetrics,
     belief_mixture_prediction_loss,
@@ -1555,6 +1556,19 @@ def train_baseline_single(
         if "self_imitation" not in checkpoint:
             raise ValueError("enabled self-imitation requires replay state in the resume checkpoint")
         imitation.load_state_dict(checkpoint["self_imitation"])
+    # Opt-in prediction of the later observations (off: nothing is built, no random numbers drawn).
+    future = None
+    if int(model_config.get("future_prediction_steps", 0)) > 0:
+        if not isinstance(model, RECURRENT_BASELINE_TYPES):
+            raise ValueError("model.future_prediction_steps needs a recurrent baseline (GRU, RNN or particle filter)")
+        future = recurrent_future_prediction(
+            model,
+            model_config,
+            action_feature_dim=first_environment.action_spec.feature_dim,
+            observation_dim=first_environment.observation_dim,
+            seed=seed,
+            device=device,
+        )
     parameter_count = sum(parameter.numel() for parameter in model.parameters())
     LOGGER.info("Model parameters: %d", parameter_count)
 
@@ -1592,6 +1606,10 @@ def train_baseline_single(
             optimizer.load_state_dict(checkpoint["optimizer"])
         except (TypeError, ValueError, RuntimeError, KeyError) as exc:
             raise ValueError("resume checkpoint model or optimizer state is incompatible") from exc
+        if future is not None:
+            if "future_prediction" not in checkpoint:
+                raise ValueError("model.future_prediction_steps needs its state in the resume checkpoint")
+            future.load_state_dict(checkpoint["future_prediction"])
         (
             observation,
             previous_action,
@@ -1682,6 +1700,8 @@ def train_baseline_single(
         )
         if imitation is not None:
             payload["self_imitation"] = imitation.state_dict()
+        if future is not None:
+            payload["future_prediction"] = future.state_dict()
         return payload
 
     for update in range(start_update + 1, total_updates + 1):
@@ -1698,6 +1718,7 @@ def train_baseline_single(
         truncation_value_steps: list[torch.Tensor] = []
         truncation_bootstrap_count = 0
         episode_start_steps: list[torch.Tensor] = []
+        hidden_state_steps: list[torch.Tensor] = []
         pre_tanh_steps: list[torch.Tensor] = []
         diffusion_chain_steps: list[torch.Tensor] = []
         update_returns: list[float] = []
@@ -1728,6 +1749,8 @@ def train_baseline_single(
             inputs = _current_inputs(method, observation, batch, previous_action, device, model=model)
             input_steps.append(inputs.detach())
             episode_start_steps.append(episode_starts.detach())
+            if future is not None and hidden is not None:
+                hidden_state_steps.append(hidden.detach())
             with torch.no_grad():
                 if isinstance(model, RECURRENT_BASELINE_TYPES):
                     assert hidden is not None
@@ -1890,24 +1913,41 @@ def train_baseline_single(
             diffusion_chains=(
                 torch.stack(diffusion_chain_steps) if diffusion_chain_steps else None
             ),
-            hidden_states=None,
+            hidden_states=(torch.stack(hidden_state_steps) if hidden_state_steps else None),
             recurrent_prefixes=recurrent_prefixes,
         )
         model.train()
         if isinstance(model, RECURRENT_BASELINE_TYPES):
             temporal_gradient_mode: TemporalGradientMode = model_config["belief_gradient_mode"]
             if phase in {"ppo", "critic"}:
-                with critic_only(model, phase == "critic"):
-                    ppo_metrics = _update_recurrent(
-                        model,
-                        optimizer,
-                        rollout,
-                        model_config,
-                        ppo_config,
-                        temporal_gradient_mode=temporal_gradient_mode,
-                        observation_dim=first_environment.observation_dim,
-                        action_feature_dim=first_environment.action_spec.feature_dim,
+                future_phase = future is not None and phase == "ppo"
+                if future_phase:
+                    future.freeze_belief(True)
+                try:
+                    with critic_only(model, phase == "critic"):
+                        ppo_metrics = _update_recurrent(
+                            model,
+                            optimizer,
+                            rollout,
+                            model_config,
+                            ppo_config,
+                            temporal_gradient_mode=temporal_gradient_mode,
+                            observation_dim=first_environment.observation_dim,
+                            action_feature_dim=first_environment.action_spec.feature_dim,
+                        )
+                finally:
+                    if future_phase:
+                        future.freeze_belief(False)
+                if future_phase:
+                    observation_dim = first_environment.observation_dim
+                    action_dim = first_environment.action_spec.feature_dim
+                    future_nll = future.train_on(
+                        recurrent_future_states(model, rollout, future.settings),
+                        observations=rollout.inputs[..., :observation_dim],
+                        previous_actions=rollout.inputs[..., observation_dim : observation_dim + action_dim],
+                        episode_starts=rollout.episode_starts,
                     )
+                    LOGGER.info("future_prediction update=%d nll=%.4f", update, future_nll)
             else:
                 ppo_metrics = _update_recurrent_prediction(
                     model,

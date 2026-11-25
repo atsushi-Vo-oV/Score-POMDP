@@ -249,6 +249,16 @@ _MODEL_KEYS = frozenset(
         "prediction_predictor_hidden",
         "prediction_mixture_components",
         "prediction_head",
+        "future_prediction_steps",
+        "future_prediction_max_lead",
+        "future_prediction_learning_rate",
+        "future_prediction_hidden",
+        "future_prediction_components",
+        "future_prediction_sigma_min",
+        "future_prediction_replay",
+        "future_prediction_freeze_belief",
+        "future_prediction_max_pairs",
+        "future_prediction_normalize_observations",
         "particle_clip",
         "score_clip",
         "energy_hidden",
@@ -446,6 +456,18 @@ _LEGACY_DEFAULTS: dict[str, dict[str, JSONValue]] = {
         # condition: mixture density on the policy condition; belief_mixture: the conditional-
         # independence belief predictive  sum_k w_k p(o' | x_k, a)  for particle beliefs.
         "prediction_head": "condition",
+        # Opt-in prediction of the later observations of the same episode (sb_pomdp.future_prediction);
+        # 0 steps = off (nothing is built, no random numbers are drawn).
+        "future_prediction_steps": 0,
+        "future_prediction_max_lead": 10,
+        "future_prediction_learning_rate": 0.002,
+        "future_prediction_hidden": [64, 64],
+        "future_prediction_components": 16,
+        "future_prediction_sigma_min": 0.02,
+        "future_prediction_replay": "stored",
+        "future_prediction_freeze_belief": True,
+        "future_prediction_max_pairs": 0,
+        "future_prediction_normalize_observations": True,
         "policy_head_kind": "mlp",
         "alpha_pieces": 16,
         "alpha_temperature": 1.0,
@@ -1088,6 +1110,26 @@ def _validate_model(value: Any) -> Mapping[str, Any]:
     _integer(section["prediction_mixture_components"], "model.prediction_mixture_components")
     if section["prediction_head"] not in {"condition", "belief_mixture"}:
         raise ConfigError("model.prediction_head must be condition or belief_mixture")
+    _integer(section["future_prediction_steps"], "model.future_prediction_steps", minimum=0)
+    _integer(section["future_prediction_max_lead"], "model.future_prediction_max_lead")
+    _positive_number(section["future_prediction_learning_rate"], "model.future_prediction_learning_rate")
+    _positive_integer_list(section["future_prediction_hidden"], "model.future_prediction_hidden")
+    _integer(section["future_prediction_components"], "model.future_prediction_components")
+    _positive_number(section["future_prediction_sigma_min"], "model.future_prediction_sigma_min")
+    if section["future_prediction_replay"] not in {"stored", "tbptt_1", "full"}:
+        raise ConfigError("model.future_prediction_replay must be stored, tbptt_1 or full")
+    _boolean(section["future_prediction_freeze_belief"], "model.future_prediction_freeze_belief")
+    _integer(section["future_prediction_max_pairs"], "model.future_prediction_max_pairs", minimum=0)
+    _boolean(section["future_prediction_normalize_observations"], "model.future_prediction_normalize_observations")
+    if section["future_prediction_steps"] > 0 and (
+        section["prediction_pretrain_steps"] > 0
+        or section["prediction_interval_updates"] > 0
+        or section["belief_training"] != "joint"
+    ):
+        raise ConfigError(
+            "model.future_prediction_steps replaces the next-observation prediction: it needs "
+            "prediction_pretrain_steps = prediction_interval_updates = 0 and belief_training = joint"
+        )
     if section["belief_training"] not in {"joint", "prediction_only"}:
         raise ConfigError("model.belief_training must be joint or prediction_only")
     if section["belief_training"] == "prediction_only" and not (

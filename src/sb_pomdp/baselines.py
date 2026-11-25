@@ -709,13 +709,18 @@ class GRUActorCritic(nn.Module):
         encoded = self.observation_encoder(observations)
         hidden = initial_hidden
         outputs: list[torch.Tensor] = []
+        raw_outputs: list[torch.Tensor] = []
         for time_index in range(observations.shape[0]):
             if temporal_gradient_mode == "tbptt_1":
                 hidden = hidden.detach()
             continuation = (~episode_starts[time_index].bool()).to(hidden.dtype)
             hidden = hidden * continuation.view(1, -1, 1)
             output, hidden = self.gru(encoded[time_index : time_index + 1], hidden)
+            raw_outputs.append(output[0])
             outputs.append(self.condition_projection(output[0]))
+        # The recurrent state of every step before the readout ``[T, B, H]`` (last call), read by
+        # the future-observation prediction (``sb_pomdp.future_prediction``).
+        self.last_sequence_outputs = torch.stack(raw_outputs)
         return torch.stack(outputs, dim=0), hidden
 
     def step(
