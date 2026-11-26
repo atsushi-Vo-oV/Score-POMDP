@@ -34,7 +34,7 @@ from .config import (
     normalize_legacy_resolved_config,
     resume_comparable_config,
 )
-from .envs import ActionSpec, make_env
+from .envs import ActionSpec, make_env, make_model_env
 from .initialization import initialize_model
 from .networks import AlphaPoolBeliefEncoder, NetworkKinds, use_network_kinds
 from .policies import ScoreBeliefActorCritic, configure_gaussian_std
@@ -974,7 +974,7 @@ def evaluate(
 
     try:
         for episode in range(episodes):
-            environment = make_env(task, environment_config, seed=seed + episode)
+            environment = make_model_env(task, environment_config, seed + episode, model_config)
             observation, info = environment.reset(seed=seed + episode)
             context = BeliefContext(
                 observation=torch.as_tensor(observation[None], dtype=torch.float32, device=device),
@@ -1912,7 +1912,7 @@ def train_single(
     LOGGER.info("Starting task=%s seed=%d device=%s", task, seed, device)
 
     environments = [
-        make_env(task, environment_config, seed=seed * 10_000 + index)
+        make_model_env(task, environment_config, seed * 10_000 + index, model_config)
         for index in range(int(ppo_config["num_envs"]))
     ]
     batch = SyncEnvironmentBatch(environments)

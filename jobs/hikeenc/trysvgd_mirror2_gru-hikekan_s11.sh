@@ -1,0 +1,18 @@
+#!/bin/bash
+#PJM -L rscgrp=b-batch-mig
+#PJM -L gpu=1
+#PJM -L elapse=168:00:00
+#PJM -j
+#PJM -S
+
+# KAN heads and trunks (grid 16) + PPO fixes / mirror-world Hike (w=4, outside -5) / GRU / seed 11 (experiment 35).
+# Experiment 34's PPO fixes (Gaussian policy with a learned state-independent width, bootstrap at the time limit,
+# learning rate 1e-3) plus KAN heads and trunks (grid 16); everything else as the usual arm.
+# 200 PPO updates.
+# Segmented: resubmit this same file (or run_shard.sh on the math server) to resume from latest.pt.
+set -euo pipefail
+export SB_POMDP_CONFIG="config/trysvgd_mirror2_gru-hikekan.json"
+export SB_POMDP_SHARD_INDEX=2
+export SB_POMDP_CAMPAIGN_ID="trysvgd-mirror2-gru-hikekan-v1"
+export SB_POMDP_SEGMENT_UPDATES=200
+exec bash jobs/genkai_production.sh

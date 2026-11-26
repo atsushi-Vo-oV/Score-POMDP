@@ -31,7 +31,7 @@ from .baselines import (
 )
 from .buffer import generalised_advantage_estimate
 from .config import ExperimentConfig
-from .envs import make_env
+from .envs import make_env, make_model_env
 from .initialization import critic_only, initialize_model
 from .networks import (
     ConditionMixturePredictor,
@@ -964,8 +964,12 @@ def evaluate_baseline(
     seed: int,
     device: torch.device,
     deterministic: bool,
+    model_config: Mapping[str, Any] | None = None,
 ) -> tuple[dict[str, float], dict[str, np.ndarray]]:
-    """Evaluate on fixed held-out seeds and preserve the caller's RNG state."""
+    """Evaluate on fixed held-out seeds and preserve the caller's RNG state.
+
+    ``model_config`` carries the opt-in input encoding (model.input_fourier_frequencies); None = raw inputs.
+    """
 
     was_training = model.training
     model.eval()
@@ -983,7 +987,7 @@ def evaluate_baseline(
 
     try:
         for episode in range(episodes):
-            environment = make_env(task, environment_config, seed=seed + episode)
+            environment = make_model_env(task, environment_config, seed + episode, model_config or {})
             observation, info = environment.reset(seed=seed + episode)
             previous_action = torch.zeros(
                 1,
@@ -1534,7 +1538,7 @@ def train_baseline_single(
     LOGGER.info("Starting method=%s task=%s seed=%d device=%s", method, task, seed, device)
 
     environments = [
-        make_env(task, environment_config, seed=seed * 10_000 + index)
+        make_model_env(task, environment_config, seed * 10_000 + index, model_config)
         for index in range(int(ppo_config["num_envs"]))
     ]
     batch = SyncEnvironmentBatch(environments)
@@ -2086,6 +2090,7 @@ def train_baseline_single(
                     seed=evaluation_seed,
                     device=device,
                     deterministic=deterministic_evaluation,
+                    model_config=model_config,
                 )
                 evaluation_row = {
                     "update": update,

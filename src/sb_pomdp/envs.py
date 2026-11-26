@@ -2034,3 +2034,99 @@ def make_env(
         "masked_mountain_car_continuous, light_dark, mountain_hike, car_flag, heaven_hell, "
         "memory_chain, or disk_tag"
     )
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Opt-in input encoding (model.input_fourier_frequencies): the same transform for every task and every method.
+
+_FOURIER_STATS: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = {}
+_FOURIER_STATS_EPISODES = 32
+_FOURIER_STATS_SEED = 987_654_321
+
+
+def _random_environment_action(spec: ActionSpec, rng: np.random.Generator) -> Any:
+    if spec.is_discrete:
+        return int(rng.integers(int(spec.n)))
+    low = np.broadcast_to(np.asarray(spec.low, dtype=np.float64), spec.shape)
+    high = np.broadcast_to(np.asarray(spec.high, dtype=np.float64), spec.shape)
+    return rng.uniform(low, high).astype(np.float32)
+
+
+def _fourier_statistics(name: str, config: Mapping[str, Any] | None) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Mean and standard deviation of the observations and true-state features under uniformly random actions.
+
+    The same procedure for every task (32 episodes, fixed seed); cached per task and configuration.
+    """
+
+    import json
+
+    key = json.dumps([name, dict(config or {})], sort_keys=True, default=str)
+    if key not in _FOURIER_STATS:
+        rng = np.random.default_rng(_FOURIER_STATS_SEED)
+        probe = make_env(name, config, seed=_FOURIER_STATS_SEED)
+        observations, oracles = [], []
+        for episode in range(_FOURIER_STATS_EPISODES):
+            observation, _ = probe.reset(seed=_FOURIER_STATS_SEED + episode)
+            while True:
+                observations.append(np.asarray(observation, dtype=np.float64).reshape(-1))
+                oracles.append(np.asarray(probe.oracle_features(), dtype=np.float64).reshape(-1))
+                observation, _, terminated, truncated, _ = probe.step(_random_environment_action(probe.action_spec, rng))
+                if terminated or truncated:
+                    break
+        stats = []
+        for rows in (np.stack(observations), np.stack(oracles)):
+            std = rows.std(0)
+            stats += [rows.mean(0), np.where(std > 1e-6, std, 1.0)]
+        _FOURIER_STATS[key] = (stats[0], stats[1], stats[2], stats[3])
+    return _FOURIER_STATS[key]
+
+
+def fourier_encode(values: np.ndarray, mean: np.ndarray, std: np.ndarray, frequencies: Sequence[int]) -> np.ndarray:
+    """[z, sin(k pi z / 3), cos(k pi z / 3)] per input dimension, z = (x - mean) / std."""
+
+    z = (np.asarray(values, dtype=np.float64).reshape(-1) - mean) / std
+    scaled = np.pi * np.asarray(frequencies, dtype=np.float64)[:, None] * (z[None, :] / 3.0)
+    return np.concatenate([z, np.sin(scaled).ravel(), np.cos(scaled).ravel()]).astype(np.float32)
+
+
+class FourierObservationEnv:
+    """Wrap an environment so that its observations and true-state features are standardised and extended by
+    sine / cosine features of fixed frequencies (Fourier features).  Everything else is the wrapped environment's."""
+
+    def __init__(self, environment: Any, name: str, config: Mapping[str, Any] | None, frequencies: Sequence[int]) -> None:
+        frequencies = [int(k) for k in frequencies]
+        if not frequencies or any(k <= 0 for k in frequencies):
+            raise ValueError("Fourier frequencies must be positive integers")
+        self._environment = environment
+        self._frequencies = frequencies
+        self._obs_mean, self._obs_std, self._oracle_mean, self._oracle_std = _fourier_statistics(name, config)
+        width = 1 + 2 * len(frequencies)
+        self.observation_dim = int(environment.observation_dim) * width
+        self.oracle_dim = int(environment.oracle_dim) * width
+
+    def __getattr__(self, attribute: str) -> Any:
+        return getattr(self._environment, attribute)
+
+    def _encode(self, observation: Any) -> np.ndarray:
+        return fourier_encode(observation, self._obs_mean, self._obs_std, self._frequencies)
+
+    def reset(self, seed: int | None = None) -> tuple[np.ndarray, dict[str, Any]]:
+        observation, info = self._environment.reset(seed=seed)
+        return self._encode(observation), info
+
+    def step(self, action: Any) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
+        observation, reward, terminated, truncated, info = self._environment.step(action)
+        return self._encode(observation), reward, terminated, truncated, info
+
+    def oracle_features(self) -> np.ndarray:
+        return fourier_encode(self._environment.oracle_features(), self._oracle_mean, self._oracle_std, self._frequencies)
+
+
+def make_model_env(name: str, config: Mapping[str, Any] | None, seed: int | None, model_config: Mapping[str, Any]) -> Any:
+    """make_env plus the model's opt-in input encoding (model.input_fourier_frequencies; empty = none)."""
+
+    environment = make_env(name, config, seed=seed)
+    frequencies = list(model_config.get("input_fourier_frequencies") or [])
+    if frequencies:
+        environment = FourierObservationEnv(environment, name, config, frequencies)
+    return environment
