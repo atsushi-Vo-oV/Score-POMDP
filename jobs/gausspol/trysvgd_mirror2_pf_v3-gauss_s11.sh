@@ -1,0 +1,17 @@
+#!/bin/bash
+#PJM -L rscgrp=b-batch-mig
+#PJM -L gpu=1
+#PJM -L elapse=168:00:00
+#PJM -j
+#PJM -S
+
+# Gaussian policy / mirror-world Hike (w=4, outside -5) / particle filter v3 / seed 11 (experiment 33).
+# The actor is the tanh-Gaussian policy instead of the diffusion policy; everything else as the usual arm.
+# 200 PPO updates.
+# Segmented: resubmit this same file (or run_shard.sh on the math server) to resume from latest.pt.
+set -euo pipefail
+export SB_POMDP_CONFIG="config/trysvgd_mirror2_pf_v3-gauss.json"
+export SB_POMDP_SHARD_INDEX=2
+export SB_POMDP_CAMPAIGN_ID="trysvgd-mirror2-pf-v3-gauss-v1"
+export SB_POMDP_SEGMENT_UPDATES=200
+exec bash jobs/genkai_production.sh

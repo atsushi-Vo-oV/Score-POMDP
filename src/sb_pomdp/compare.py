@@ -230,6 +230,11 @@ def _method_config(
         data["model"]["continuous_policy_kind"] = "gaussian"
     else:  # pragma: no cover - guarded by strict selection and config validation.
         raise ConfigError(f"unsupported comparison method: {method}")
+    policy_kind = data["comparison"].get("continuous_policy_kind")
+    if policy_kind is not None:
+        # One continuous policy for every method of the comparison (opt-in; null keeps the
+        # per-method choice above).
+        data["model"]["continuous_policy_kind"] = policy_kind
     return ExperimentConfig(data, source=config.source)
 
 

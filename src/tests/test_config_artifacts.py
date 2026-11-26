@@ -146,6 +146,7 @@ _LEGACY_COMPARISON_DEFAULTS: dict[str, object] = {
     "pf_observation_function": "linear",
     "pf_observation_hidden": 32,
     "alpha_feedforward_dim": None,
+    "continuous_policy_kind": None,
     "rnn_encoder_hidden": [64],
     "rnn_hidden_dim": 32,
 }

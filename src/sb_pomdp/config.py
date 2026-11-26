@@ -193,6 +193,7 @@ _COMPARISON_KEYS = frozenset(
         "pf_observation_function",
         "pf_observation_hidden",
         "alpha_feedforward_dim",
+        "continuous_policy_kind",
     }
 )
 PF_OBSERVATION_FUNCTIONS = frozenset({"linear", "mlp", "bilinear"})
@@ -562,6 +563,10 @@ _LEGACY_DEFAULTS: dict[str, dict[str, JSONValue]] = {
         "pf_observation_hidden": 32,
         # score_alpha shares transformer_ff_dim for its trunk unless overridden.
         "alpha_feedforward_dim": None,
+        # Every campaign so far let each method pick its continuous policy (diffusion for the
+        # score methods, GRU, RNN and PF; Gaussian for score_gaussian and the other baselines).
+        # "gaussian" / "diffusion" give every method of the comparison that policy instead.
+        "continuous_policy_kind": None,
         "rnn_encoder_hidden": [64],
         "rnn_hidden_dim": 32,
     },
@@ -1388,6 +1393,9 @@ def _validate_comparison(
     alpha_ff = section["alpha_feedforward_dim"]
     if alpha_ff is not None:
         _integer(alpha_ff, "comparison.alpha_feedforward_dim")
+    policy_kind = section["continuous_policy_kind"]
+    if policy_kind is not None and policy_kind not in {"gaussian", "diffusion"}:
+        raise ConfigError("comparison.continuous_policy_kind must be null, gaussian or diffusion")
     pf_soft_alpha = section["pf_soft_alpha"]
     if (
         isinstance(pf_soft_alpha, bool)
