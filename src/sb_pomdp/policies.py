@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import torch
 from torch import nn
@@ -245,6 +246,21 @@ class DiffusionPolicy(nn.Module):
         return torch.stack(entropies, dim=1)
 
 
+def configure_gaussian_std(model: nn.Module, model_config: Mapping[str, Any]) -> nn.Module:
+    """Apply ``model.gaussian_std_mode`` to every Gaussian policy of ``model`` (no-op for "network")."""
+
+    mode = str(model_config.get("gaussian_std_mode", "network"))
+    if mode == "network":
+        return model
+    if mode != "parameter":
+        raise ValueError("model.gaussian_std_mode must be network or parameter")
+    initial = float(model_config.get("gaussian_log_std_init", 0.0))
+    for module in model.modules():
+        if isinstance(module, TanhGaussianPolicy):
+            module.use_state_independent_std(initial)
+    return model
+
+
 class TanhGaussianPolicy(nn.Module):
     """Condition-dependent diagonal Gaussian followed by an affine tanh map.
 
@@ -293,11 +309,24 @@ class TanhGaussianPolicy(nn.Module):
         )
         self.register_buffer("action_scale", (high - low) / 2.0)
         self.register_buffer("action_bias", (high + low) / 2.0)
+        # Opt-in (model.gaussian_std_mode = "parameter"): one learned log standard deviation per
+        # action dimension, independent of the condition; the network's log-std outputs are unused.
+        self.log_std: nn.Parameter | None = None
+
+    def use_state_independent_std(self, initial_log_std: float) -> None:
+        """Replace the condition-dependent log standard deviation by one learned parameter per dimension."""
+
+        if not math.isfinite(initial_log_std) or not self.log_std_min <= initial_log_std <= self.log_std_max:
+            raise ValueError("initial_log_std must be finite and within the log-std bounds")
+        device = self.action_scale.device
+        self.log_std = nn.Parameter(torch.full((self.action_dim,), float(initial_log_std), device=device))
 
     def distribution(self, condition: torch.Tensor) -> Independent:
         if condition.ndim < 2:
             raise ValueError("condition must have batch dimensions followed by features")
         mean, raw_log_std = self.parameter_network(condition).chunk(2, dim=-1)
+        if self.log_std is not None:
+            raw_log_std = self.log_std.expand_as(mean)
         log_std = raw_log_std.clamp(self.log_std_min, self.log_std_max)
         return Independent(Normal(mean, log_std.exp()), 1)
 

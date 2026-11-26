@@ -37,7 +37,7 @@ from .config import (
 from .envs import ActionSpec, make_env
 from .initialization import initialize_model
 from .networks import AlphaPoolBeliefEncoder, NetworkKinds, use_network_kinds
-from .policies import ScoreBeliefActorCritic
+from .policies import ScoreBeliefActorCritic, configure_gaussian_std
 from .future_prediction import score_future_prediction, score_future_states
 from .ppo import control_conditions, encode_conditions, update_ppo, value_from_conditions
 from .prediction_schedule import PredictionSchedule, random_actions
@@ -513,6 +513,7 @@ def model_for_environment(
 ) -> ScoreBeliefActorCritic:
     with use_network_kinds(NetworkKinds.from_config(model_config)):
         model = _construct_score_model(environment, model_config)
+    configure_gaussian_std(model, model_config)
     return model.to(device)
 
 

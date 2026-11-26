@@ -47,6 +47,7 @@ from .ppo import (
     condition_prediction_loss,
     diffusion_advantage_weights,
 )
+from .policies import configure_gaussian_std
 from .prediction_schedule import PredictionSchedule, random_actions
 from .self_imitation import SIL_METRIC_FIELDS, SelfImitationBuffer, sil_config, update_self_imitation
 from .train import (
@@ -275,6 +276,7 @@ def _make_model(
                 components=int(model_config.get("prediction_mixture_components", 4)),
             )
             model.prediction_head = "condition"
+    configure_gaussian_std(model, model_config)
     return model.to(device)
 
 

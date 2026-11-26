@@ -250,6 +250,8 @@ _MODEL_KEYS = frozenset(
         "prediction_predictor_hidden",
         "prediction_mixture_components",
         "prediction_head",
+        "gaussian_std_mode",
+        "gaussian_log_std_init",
         "future_prediction_steps",
         "future_prediction_max_lead",
         "future_prediction_learning_rate",
@@ -457,6 +459,11 @@ _LEGACY_DEFAULTS: dict[str, dict[str, JSONValue]] = {
         # condition: mixture density on the policy condition; belief_mixture: the conditional-
         # independence belief predictive  sum_k w_k p(o' | x_k, a)  for particle beliefs.
         "prediction_head": "condition",
+        # Every run so far: the Gaussian policy's log standard deviation is an output of the policy
+        # network (condition-dependent).  "parameter": one learned value per action dimension,
+        # starting at gaussian_log_std_init (as in common PPO code).
+        "gaussian_std_mode": "network",
+        "gaussian_log_std_init": 0.0,
         # Opt-in prediction of the later observations of the same episode (sb_pomdp.future_prediction);
         # 0 steps = off (nothing is built, no random numbers are drawn).
         "future_prediction_steps": 0,
@@ -1115,6 +1122,11 @@ def _validate_model(value: Any) -> Mapping[str, Any]:
     _integer(section["prediction_mixture_components"], "model.prediction_mixture_components")
     if section["prediction_head"] not in {"condition", "belief_mixture"}:
         raise ConfigError("model.prediction_head must be condition or belief_mixture")
+    if section["gaussian_std_mode"] not in {"network", "parameter"}:
+        raise ConfigError("model.gaussian_std_mode must be network or parameter")
+    log_std_init = section["gaussian_log_std_init"]
+    if isinstance(log_std_init, bool) or not isinstance(log_std_init, (int, float)) or not -5.0 <= float(log_std_init) <= 2.0:
+        raise ConfigError("model.gaussian_log_std_init must be a number in [-5, 2]")
     _integer(section["future_prediction_steps"], "model.future_prediction_steps", minimum=0)
     _integer(section["future_prediction_max_lead"], "model.future_prediction_max_lead")
     _positive_number(section["future_prediction_learning_rate"], "model.future_prediction_learning_rate")
