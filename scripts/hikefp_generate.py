@@ -138,6 +138,28 @@ ARMS = [
     ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
      {**FP, "input_previous_reward": True, "score_output_init_scale": 0.01}, {"total_steps": 614400}, 300, "fprsiu3",
      "light TF-SVGD v2, later observations, the previous reward as an input, score networks start small, 300 PPO updates"),
+    # experiment 46: 64 environments per update (4x data, same number of updates) for the other models
+    ("tps", "pf_v3", "trysvgd_tps_pf_v3", {},
+     {**FP, "input_previous_reward": True, "policy_observation_input": True},
+     {"num_envs": 64, "minibatch_size": 2048, "total_steps": 819200}, 100, "fprobs64",
+     "particle filter v3, later observations, the previous reward as an input, the actor reads the observation, 64 environments"),
+    ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
+     {**FP, "input_previous_reward": True, "score_output_init_scale": 0.01},
+     {"num_envs": 64, "minibatch_size": 2048, "total_steps": 819200}, 100, "fprsi64",
+     "light TF-SVGD v2, later observations, the previous reward as an input, score networks start small, 64 environments"),
+    ("mirror2", "light2", "trysvgdlight2_mirror2_tf-svgd", {},
+     {**FP, "policy_observation_input": True, "input_previous_reward": True},
+     {"num_envs": 64, "minibatch_size": 2048, "total_steps": 1638400}, 200, "fpobsr64",
+     "light TF-SVGD v2, later observations, the actor reads the observation, the previous reward as an input, 64 environments"),
+    # experiment 47: light v2 memory on tps (base: experiment 41 hkfprsi) - start each recursive transport from the
+    # previous particles (model.langevin_warm_start with the noise proposal), or a wider score network (8 -> 64)
+    ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
+     {**FP, "input_previous_reward": True, "score_output_init_scale": 0.01, "langevin_warm_start": True,
+      "langevin_proposal": "noise"}, {}, 100, "fprsiws",
+     "light TF-SVGD v2, later observations, the previous reward as an input, score networks start small, warm start"),
+    ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
+     {**FP, "input_previous_reward": True, "score_output_init_scale": 0.01, "energy_hidden": [64]}, {}, 100, "fprsih64",
+     "light TF-SVGD v2, later observations, the previous reward as an input, score networks start small, score width 64"),
 ]
 NAMES = {"light2": ("trysvgdlight2_{t}_tf-svgd-hk{v}", "trysvgdlight2-{t}-tf-svgd-hk{v}-v1", "trysvgdlight2_{t}_svgd-hk{v}"),
          "gru": ("trysvgd_{t}_gru-hk{v}", "trysvgd-{t}-gru-hk{v}-v1", "trysvgd_{t}_gru-hk{v}"),
