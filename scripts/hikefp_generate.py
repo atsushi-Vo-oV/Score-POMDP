@@ -160,6 +160,17 @@ ARMS = [
     ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
      {**FP, "input_previous_reward": True, "score_output_init_scale": 0.01, "energy_hidden": [64]}, {}, 100, "fprsih64",
      "light TF-SVGD v2, later observations, the previous reward as an input, score networks start small, score width 64"),
+    # experiment 48: tps, PPO also trains the belief (model.future_prediction_freeze_belief=false); the later-observation
+    # prediction stays.  GRU / PF: the belief then learns at the PPO rate 1e-3 (one optimizer group); light: 2.5e-4.
+    ("tps", "gru", "trysvgd_tps_base", {"methods": ["gru"]},
+     {**FP, "input_previous_reward": True, "policy_observation_input": True, "future_prediction_freeze_belief": False}, {},
+     100, "fprobsuf", "GRU, later observations, the previous reward, the actor reads the observation, PPO also trains the belief"),
+    ("tps", "pf_v3", "trysvgd_tps_pf_v3", {},
+     {**FP, "input_previous_reward": True, "policy_observation_input": True, "future_prediction_freeze_belief": False}, {},
+     100, "fprobsuf", "particle filter v3, later observations, the previous reward, the actor reads the observation, PPO also trains the belief"),
+    ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
+     {**FP, "input_previous_reward": True, "score_output_init_scale": 0.01, "future_prediction_freeze_belief": False}, {},
+     100, "fprsiuf", "light TF-SVGD v2, later observations, the previous reward, score networks start small, PPO also trains the belief"),
 ]
 NAMES = {"light2": ("trysvgdlight2_{t}_tf-svgd-hk{v}", "trysvgdlight2-{t}-tf-svgd-hk{v}-v1", "trysvgdlight2_{t}_svgd-hk{v}"),
          "gru": ("trysvgd_{t}_gru-hk{v}", "trysvgd-{t}-gru-hk{v}-v1", "trysvgd_{t}_gru-hk{v}"),
