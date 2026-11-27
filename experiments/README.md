@@ -55,6 +55,7 @@ tagr（鬼ごっこ、距離観測、1293）、tagre（楕円距離、環境 64�
 | 46 | 1 更新の環境数を 64 にすると（tps の PF / light、mirror2 の light、GRU の seed 12〜14） | [46-hike-64-environments.md](46-hike-64-environments.md) | mirror2 / tps | 2026-11-27: 設定 3 個・ジョブ 15 本を準備し、同日 9 本を投入（木 v52 / v53） |
 | 47 | light v2 に履歴を運ぶ経路を（前の粒子から始める warm start / スコア網の幅 64） | [47-light-memory-path.md](47-light-memory-path.md) | tps | 2026-11-27: 設定 2 個・ジョブ 10 本を準備し、同日 4 本を投入（木 v53） |
 | 48 | PPO の間も信念を学習させると（`model.future_prediction_freeze_belief=false`、rxn 型は維持） | [48-tps-ppo-trains-belief.md](48-tps-ppo-trains-belief.md) | tps | 2026-11-27: 設定 3 個・ジョブ 15 本を準備し、同日 6 本を投入（木 v54） |
+| 49 | tps の GRU でデータをさらに増やすと（環境 256 / 環境 64 × 更新 300） | [49-tps-gru-more-data.md](49-tps-gru-more-data.md) | tps | 2026-11-27: 設定 2 個・ジョブ 10 本を準備 |
 | 10 | 楕円距離観測（能動的センシング）で信念は効くか | [10-tagre-elliptic.md](10-tagre-elliptic.md) | tagre | 2 seed 完走（FLOPs 未一致に注意） |
 | 11 | 画像観測（Minecraft）で動くか | [11-minecraft.md](11-minecraft.md) | MineRL | ほぼ完走 |
 | 12 | 現在観測を方策に直結すると差は埋まるか（leak 2 × 3） | [12-obs-leak.md](12-obs-leak.md) | tagr / mirror2 | seed 10〜11 完走、12〜14 待ち |
