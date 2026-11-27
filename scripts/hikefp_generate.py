@@ -226,6 +226,11 @@ ARMS = [
      {**FP, "input_previous_reward": True, "policy_observation_input": True},
      {"num_envs": 256, "minibatch_size": 8192, "total_steps": 9830400}, 300, "fprobs256u3",
      "GRU, later observations, the previous reward as an input, the actor reads the observation, 256 environments, 300 PPO updates"),
+    # experiment 49, third round: the same budget for the particle filter
+    ("tps", "pf_v3", "trysvgd_tps_pf_v3", {},
+     {**FP, "input_previous_reward": True, "policy_observation_input": True},
+     {"num_envs": 64, "minibatch_size": 2048, "total_steps": 2457600}, 300, "fprobs64u3",
+     "particle filter v3, later observations, the previous reward as an input, the actor reads the observation, 64 environments, 300 PPO updates"),
 ]
 NAMES = {"light2": ("trysvgdlight2_{t}_tf-svgd-hk{v}", "trysvgdlight2-{t}-tf-svgd-hk{v}-v1", "trysvgdlight2_{t}_svgd-hk{v}"),
          "gru": ("trysvgd_{t}_gru-hk{v}", "trysvgd-{t}-gru-hk{v}-v1", "trysvgd_{t}_gru-hk{v}"),
