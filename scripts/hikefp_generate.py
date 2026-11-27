@@ -180,6 +180,43 @@ ARMS = [
      {**FP, "input_previous_reward": True, "policy_observation_input": True},
      {"num_envs": 64, "minibatch_size": 2048, "total_steps": 2457600}, 300, "fprobs64u3",
      "GRU, later observations, the previous reward as an input, the actor reads the observation, 64 environments, 300 PPO updates"),
+    # experiment 50: light v2 as an integrator - the transition network starts as a pull back to the mean of the previous
+    # cloud (transition_persistence_init 4) and the observation / initial networks start small (score_output_init_scale
+    # 0.01; the persistence initialisation overwrites the transition network afterwards), so the cloud mean obeys
+    # m_t = m_{t-1} + f(o_t, m_{t-1}, a) / p from the first update; the latent dimension sets how much it can hold.
+    *[("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
+       {**FP, "input_previous_reward": True, "policy_observation_input": True, "transition_persistence_init": 4.0,
+        "score_output_init_scale": 0.01, **extra}, {}, 100, tag,
+       f"light TF-SVGD v2 integrator ({text}), later observations, the previous reward, the actor reads the observation")
+      for tag, extra, text in (
+          ("fprobsi2", {}, "latent 2"),
+          ("fprobsi4", {"belief_latent_dim": 4}, "latent 4"),
+          ("fprobsi16", {"belief_latent_dim": 16, "energy_hidden": [32]}, "latent 16, score width 32"),
+          ("fprobsi16m", {"belief_latent_dim": 16, "energy_hidden": [32], "future_prediction_loss": "mse"},
+           "latent 16, score width 32, squared error"))],
+    *[("mirror2", "light2", "trysvgdlight2_mirror2_tf-svgd", {},
+       {**FP, "policy_observation_input": True, "future_prediction_loss": "mse", "transition_persistence_init": 4.0,
+        "score_output_init_scale": 0.01, **extra}, {}, 200, tag,
+       f"light TF-SVGD v2 integrator ({text}), later observations by squared error, the actor reads the observation")
+      for tag, extra, text in (
+          ("fpobsmi2", {}, "latent 2"),
+          ("fpobsmi4", {"belief_latent_dim": 4}, "latent 4"),
+          ("fpobsmi16", {"belief_latent_dim": 16, "energy_hidden": [32]}, "latent 16, score width 32"))],
+    # experiment 51: WITHOUT the reward input, 64 environments (do the bad local optima of mirror2 go away, and how far
+    # does tps get on the information the reward-free reference policy has?)
+    ("mirror2", "gru", "trysvgd_mirror2_gru", {"methods": ["gru"]}, {**FP, "policy_observation_input": True},
+     {"num_envs": 64, "minibatch_size": 2048, "total_steps": 1638400}, 200, "fpobs64",
+     "GRU, later observations, the actor reads the observation, 64 environments"),
+    ("mirror2", "pf_v3", "trysvgd_mirror2_pf_v3", {}, {**FP, "policy_observation_input": True},
+     {"num_envs": 64, "minibatch_size": 2048, "total_steps": 1638400}, 200, "fpobs64",
+     "particle filter v3, later observations, the actor reads the observation, 64 environments"),
+    ("tps", "gru", "trysvgd_tps_base", {"methods": ["gru"]}, {**FP, "policy_observation_input": True},
+     {"num_envs": 64, "minibatch_size": 2048, "total_steps": 819200}, 100, "fpobs64",
+     "GRU, later observations, the actor reads the observation, 64 environments (no reward input)"),
+    # experiment 52: tps GRU (experiment 42's arm, 16 environments) with a shorter advantage horizon
+    ("tps", "gru", "trysvgd_tps_base", {"methods": ["gru"]},
+     {**FP, "input_previous_reward": True, "policy_observation_input": True}, {"gae_lambda": 0.8}, 100, "fprobsl8",
+     "GRU, later observations, the previous reward as an input, the actor reads the observation, GAE lambda 0.8"),
 ]
 NAMES = {"light2": ("trysvgdlight2_{t}_tf-svgd-hk{v}", "trysvgdlight2-{t}-tf-svgd-hk{v}-v1", "trysvgdlight2_{t}_svgd-hk{v}"),
          "gru": ("trysvgd_{t}_gru-hk{v}", "trysvgd-{t}-gru-hk{v}-v1", "trysvgd_{t}_gru-hk{v}"),

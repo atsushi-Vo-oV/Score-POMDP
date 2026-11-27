@@ -1,0 +1,18 @@
+#!/bin/bash
+#PJM -L rscgrp=b-batch-mig
+#PJM -L gpu=1
+#PJM -L elapse=168:00:00
+#PJM -j
+#PJM -S
+
+# later-observation prediction follow-up / mirror2 / particle filter v3, later observations, the actor reads the observation, 64 environments / seed 14 (experiment 37).
+# Experiment 36's settings (Gaussian policy with a learned state-independent width, bootstrap at the time limit,
+# learning rate 1e-3, belief rate 2.5e-4, KAN heads and trunks with grid 16) plus the arm's change.
+# 200 PPO updates.
+# Segmented: resubmit this same file (or run_shard.sh on the math server) to resume from latest.pt.
+set -euo pipefail
+export SB_POMDP_CONFIG="config/trysvgd_mirror2_pf_v3-hkfpobs64.json"
+export SB_POMDP_SHARD_INDEX=5
+export SB_POMDP_CAMPAIGN_ID="trysvgd-mirror2-pf-v3-hkfpobs64-v1"
+export SB_POMDP_SEGMENT_UPDATES=200
+exec bash jobs/genkai_production.sh
