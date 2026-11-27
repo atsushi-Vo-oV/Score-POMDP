@@ -98,6 +98,21 @@ ARMS = [
     ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
      {**FP, "input_previous_reward": True, "policy_observation_input": True}, {}, 100, "fprobs",
      "light TF-SVGD v2, later observations, the previous reward as an input, the actor reads the observation"),
+    # experiment 43: light v2 whose transition network starts as a pull back to the previous cloud
+    # (experiment 30's v2-initialized: model.transition_persistence_init 4; "mix": also model.transition_persistence_kernel
+    # 4, a pull to the NEAR previous particles), on each task's best light setting
+    ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
+     {**FP, "input_previous_reward": True, "transition_persistence_init": 4.0}, {}, 100, "fprti",
+     "light TF-SVGD v2, later observations, the previous reward as an input, transition starts as a pull to the previous cloud"),
+    ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
+     {**FP, "input_previous_reward": True, "transition_persistence_init": 4.0, "transition_persistence_kernel": 4.0}, {}, 100,
+     "fprtm", "light TF-SVGD v2, later observations, the previous reward as an input, transition starts as a pull to the near previous particles"),
+    ("mirror2", "light2", "trysvgdlight2_mirror2_tf-svgd", {},
+     {**FP, "policy_observation_input": True, "transition_persistence_init": 4.0}, {}, 200, "fpobsti",
+     "light TF-SVGD v2, later observations, the actor reads the observation, transition starts as a pull to the previous cloud"),
+    ("mirror2", "light2", "trysvgdlight2_mirror2_tf-svgd", {},
+     {**FP, "policy_observation_input": True, "transition_persistence_init": 4.0, "transition_persistence_kernel": 4.0}, {}, 200,
+     "fpobstm", "light TF-SVGD v2, later observations, the actor reads the observation, transition starts as a pull to the near previous particles"),
 ]
 NAMES = {"light2": ("trysvgdlight2_{t}_tf-svgd-hk{v}", "trysvgdlight2-{t}-tf-svgd-hk{v}-v1", "trysvgdlight2_{t}_svgd-hk{v}"),
          "gru": ("trysvgd_{t}_gru-hk{v}", "trysvgd-{t}-gru-hk{v}-v1", "trysvgd_{t}_gru-hk{v}"),
