@@ -286,7 +286,20 @@ ARMS = [
           ("fprbxlr3", {"particle_clip": 30.0, "future_prediction_learning_rate": 0.003}, "prediction rate 3e-3"),
           ("fprbxs4", {"particle_clip": 30.0, "future_prediction_steps": 384}, "384 prediction steps per update"),
           ("fprbxp8d16", {"particle_clip": 30.0, "transition_persistence_init": 8.0, "score_output_init_scale": 0.1,
-                          "belief_latent_dim": 16, "energy_hidden": [32]}, "persistence 8, latent 16, score width 32"))],
+                          "belief_latent_dim": 16, "energy_hidden": [32]}, "persistence 8, latent 16, score width 32"),
+          # second round: a longer transport (fixed step size 0.8 / 1.2 instead of the learnable 0.2, whose effective
+          # value under SVGD's 1 / K is ~0.02-0.06) lets a WEAK persistence keep the cloud (carry 1.00 at step 0.8 x
+          # persistence 4, or 1.2 x 2), so one write moves the cloud by f / p with p = 4 or 2 instead of 16
+          *[(f"fprbx{name}", {"particle_clip": 30.0, "langevin_step_size": step, "langevin_step_size_learnable": False,
+                              "transition_persistence_init": pers, "score_output_init_scale": scale, **more},
+             f"fixed step size {step}, persistence {pers}, observation scale {scale}{text}")
+            for name, step, pers, scale, more, text in (
+                ("a8p4", 0.8, 4.0, 0.1, {}, ""),
+                ("a12p2", 1.2, 2.0, 0.1, {}, ""),
+                ("a8p4s3", 0.8, 4.0, 0.3, {}, ""),
+                ("a8p4d4", 0.8, 4.0, 0.1, {"belief_latent_dim": 4}, ", latent 4"),
+                ("a8p4d16", 0.8, 4.0, 0.1, {"belief_latent_dim": 16, "energy_hidden": [32]}, ", latent 16, score width 32"),
+                ("a8p4full", 0.8, 4.0, 0.1, {"future_prediction_replay": "full"}, ", whole-history replay"))])],
     # experiment 56: with PPO - the prediction rate 1e-3 and the particle safety rail (+-30) on each task's light arm
     ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
      {**FP, "input_previous_reward": True, "policy_observation_input": True, "future_prediction_learning_rate": 0.001,
