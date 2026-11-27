@@ -266,6 +266,27 @@ ARMS = [
         "score_output_init_scale": 0.1, **extra}, {}, 200, tag,
        f"light TF-SVGD v2, persistence 16, observation scale 0.1, {text}, later observations by squared error, observation to the actor")
       for tag, extra, text in (("fpobsmp16a", {}, "latent 2"), ("fpobsmp16d", {"belief_latent_dim": 4}, "latent 4"))],
+    # experiment 55: belief-only sweep on tps (PPO rate 1e-8 as experiment 53, 100 updates) around the prediction rate
+    # 1e-3, which took the light belief from +0.1..0.5 to -0.47 (GRU -0.9) in experiment 53.
+    *[("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
+       {**FP, "input_previous_reward": True, "future_prediction_learning_rate": 0.001, **extra},
+       {"learning_rate": 1e-8}, 100, tag, f"light TF-SVGD v2, belief only (PPO rate 1e-8), prediction rate 1e-3, {text}")
+      for tag, extra, text in (
+          ("fprbxclip", {"particle_clip": 30.0}, "particles clipped at +-30 (a safety rail)"),
+          ("fprbxp8", {"particle_clip": 30.0, "transition_persistence_init": 8.0, "score_output_init_scale": 0.1},
+           "persistence 8, observation scale 0.1"),
+          ("fprbxp8s1", {"particle_clip": 30.0, "transition_persistence_init": 8.0}, "persistence 8, usual observation scale"),
+          ("fprbxp16", {"particle_clip": 30.0, "transition_persistence_init": 16.0, "score_output_init_scale": 0.1},
+           "persistence 16, observation scale 0.1"),
+          ("fprbxfull", {"particle_clip": 30.0, "future_prediction_replay": "full"}, "whole-history replay"),
+          ("fprbxd4", {"particle_clip": 30.0, "belief_latent_dim": 4}, "latent 4"),
+          ("fprbxd16", {"particle_clip": 30.0, "belief_latent_dim": 16, "energy_hidden": [32]}, "latent 16, score width 32"),
+          ("fprbxh64", {"particle_clip": 30.0, "energy_hidden": [64]}, "score width 64"),
+          ("fprbxmse", {"particle_clip": 30.0, "future_prediction_loss": "mse"}, "squared error"),
+          ("fprbxlr3", {"particle_clip": 30.0, "future_prediction_learning_rate": 0.003}, "prediction rate 3e-3"),
+          ("fprbxs4", {"particle_clip": 30.0, "future_prediction_steps": 384}, "384 prediction steps per update"),
+          ("fprbxp8d16", {"particle_clip": 30.0, "transition_persistence_init": 8.0, "score_output_init_scale": 0.1,
+                          "belief_latent_dim": 16, "energy_hidden": [32]}, "persistence 8, latent 16, score width 32"))],
 ]
 NAMES = {"light2": ("trysvgdlight2_{t}_tf-svgd-hk{v}", "trysvgdlight2-{t}-tf-svgd-hk{v}-v1", "trysvgdlight2_{t}_svgd-hk{v}"),
          "gru": ("trysvgd_{t}_gru-hk{v}", "trysvgd-{t}-gru-hk{v}-v1", "trysvgd_{t}_gru-hk{v}"),

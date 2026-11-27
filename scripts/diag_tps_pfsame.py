@@ -10,6 +10,8 @@ those very episodes are then fed to a particle filter with the TRUE model (4000 
 observation only and once also by the received reward (deterministic terrain height, narrow Gaussian of width
 SIGMA_R).  Reported on the 30 test episodes, by the number of steps since the last teleport:
   agent      ridge linear read-out of the signs of the position from the actor's input (fit on the other 70 episodes)
+  belief     the same read-out from the belief itself: the recurrent features before the actor's projection (GRU / PF),
+             or the particles' mean, spread and sorted coordinates (light) - what matters when the actor is untrained
   input      the same read-out from the current input alone
   filter     sign of the posterior mass of the exact filter (no fitting), without and with the reward
 and the R2 of the position (read-out / posterior mean).  The true state and the true model are used only here, as
@@ -56,7 +58,8 @@ def play(seed_dir):
 
         def control_features(features, observation):
             out = plain(features, observation)
-            record.append((out[0].detach().numpy().copy(), observation[0, : probe.observation_dim].detach().numpy().copy()))
+            record.append((out[0].detach().numpy().copy(), observation[0, : probe.observation_dim].detach().numpy().copy(),
+                           features[0].detach().numpy().reshape(-1).copy()))
             return out
 
         model.control_features = control_features
@@ -72,7 +75,9 @@ def play(seed_dir):
             particles, scores = plain_sample(m, context, mc, **kw)
             with torch.no_grad():
                 cond = m.encode(particles, scores)
-            record.append((cond[0].numpy().copy(), context.observation[0].numpy().copy()))
+            cloud = particles[0]
+            raw = torch.cat((cloud.mean(0), cloud.std(0), cloud.sort(0).values.reshape(-1)))
+            record.append((cond[0].numpy().copy(), context.observation[0].numpy().copy(), raw.numpy().copy()))
             return particles, scores
 
         T._sample_belief = sample_belief
@@ -121,6 +126,8 @@ def exact_filter(env_config, obs, actions, rewards, use_reward, rng):
 def run(seed_dir):
     summary, detail, record, env_config = play(seed_dir)
     cond = np.stack([r[0] for r in record]); inp = np.stack([r[1] for r in record])
+    raw = np.stack([r[2] for r in record])
+    raw = (raw - raw.mean(0)) / (raw.std(0) + 1e-6)
     rng = np.random.default_rng(0)
     states, ep, since, post = [], [], [], {False: ([], []), True: ([], [])}
     cursor = 0
@@ -153,7 +160,7 @@ def run(seed_dir):
         return 1 - ((pred[mask] - states[mask]) ** 2).sum() / ((states[mask] - states[mask].mean(0)) ** 2).sum()
 
     rows = {}
-    for name, x in (("agent (actor input)", cond), ("current input only", inp)):
+    for name, x in (("agent (actor input)", cond), ("belief itself (raw)", raw), ("current input only", inp)):
         cells = []
         for mk, mask in masks.items():
             a, b = train & mask, test & mask
