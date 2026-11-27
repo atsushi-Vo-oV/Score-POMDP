@@ -243,6 +243,29 @@ ARMS = [
     ("tps", "gru", "trysvgd_tps_base", {"methods": ["gru"]}, {**FP, "input_previous_reward": True},
      {"learning_rate": 1e-8, "total_steps": 614400}, 300, "fprbo",
      "GRU, belief only (PPO rate 1e-8), later observations, the previous reward as an input"),
+    # experiment 54: light v2 whose memory does not leak at the start.  Measured at initialisation (scratchpad carry.py,
+    # 2026-11-28): the location of the previous cloud survives one update by a factor 0.11 with the usual
+    # initialisation, 0.00 with every score network at 0.01 x, 0.84 with transition_persistence_init 4 (experiments 43 /
+    # 50), 0.999 with 16 (32 is unstable).  Arms: persistence 16, the observation / initial networks at scale s.
+    *[("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
+       {**FP, "input_previous_reward": True, "policy_observation_input": True, "transition_persistence_init": 16.0,
+        "score_output_init_scale": scale, **extra}, {}, 100, tag,
+       f"light TF-SVGD v2, persistence 16, observation scale {scale}, {text}, later observations, reward, observation to the actor")
+      for tag, scale, extra, text in (
+          ("fprobsp16a", 0.1, {}, "latent 2"),
+          ("fprobsp16b", 0.01, {}, "latent 2"),
+          ("fprobsp16c", 0.3, {}, "latent 2"),
+          ("fprobsp16d", 0.1, {"belief_latent_dim": 4}, "latent 4"),
+          ("fprobsp16e", 0.1, {"belief_latent_dim": 16, "energy_hidden": [32]}, "latent 16, score width 32"),
+          ("fprobsp16f", 0.1, {"future_prediction_learning_rate": 0.001}, "latent 2, prediction rate 1e-3"))],
+    ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
+     {**FP, "input_previous_reward": True, "policy_observation_input": True, "future_prediction_learning_rate": 0.001}, {},
+     100, "fprobslr3", "light TF-SVGD v2, later observations at rate 1e-3, reward, observation to the actor"),
+    *[("mirror2", "light2", "trysvgdlight2_mirror2_tf-svgd", {},
+       {**FP, "policy_observation_input": True, "future_prediction_loss": "mse", "transition_persistence_init": 16.0,
+        "score_output_init_scale": 0.1, **extra}, {}, 200, tag,
+       f"light TF-SVGD v2, persistence 16, observation scale 0.1, {text}, later observations by squared error, observation to the actor")
+      for tag, extra, text in (("fpobsmp16a", {}, "latent 2"), ("fpobsmp16d", {"belief_latent_dim": 4}, "latent 4"))],
 ]
 NAMES = {"light2": ("trysvgdlight2_{t}_tf-svgd-hk{v}", "trysvgdlight2-{t}-tf-svgd-hk{v}-v1", "trysvgdlight2_{t}_svgd-hk{v}"),
          "gru": ("trysvgd_{t}_gru-hk{v}", "trysvgd-{t}-gru-hk{v}-v1", "trysvgd_{t}_gru-hk{v}"),

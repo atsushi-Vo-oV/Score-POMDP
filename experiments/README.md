@@ -60,6 +60,7 @@ tagr（鬼ごっこ、距離観測、1293）、tagre（楕円距離、環境 64�
 | 51 | 報酬入力なしで環境 64（mirror2 の悪い局所解、tps の到達） | [51-hike-no-reward-64-environments.md](51-hike-no-reward-64-environments.md) | mirror2 / tps | 2026-11-27: 設定 3 個・ジョブ 15 本を準備し、同日 12 本を投入（木 v56） |
 | 52 | 優位の推定の地平を短くすると（tps の GRU、λ 0.8） | [52-tps-gae-lambda.md](52-tps-gae-lambda.md) | tps | 2026-11-27: 設定 1 個・ジョブ 5 本を準備し、同日 2 本を投入（木 v56） |
 | 53 | 信念だけを長く学習させると、light は tps で記憶を作れるか（PPO の学習率 1e-8、補助学習だけ 300 更新、GRU が陽性対照） | [53-tps-belief-only.md](53-tps-belief-only.md) | tps | 2026-11-28: 設定 3 個・ジョブ 15 本を準備し、同日 6 本を投入（木 v59） |
+| 54 | light v2 の記憶が最初から漏れないようにすると（遷移の初期値 p = 16、観測の網の大きさ、潜在次元、補助学習の学習率 1e-3） | [54-light-non-leaky-memory.md](54-light-non-leaky-memory.md) | mirror2 / tps | 2026-11-28: 診断（初期化の時点で前の雲の位置が 1 時刻に 0.11 しか残らない）、設定 9 個・ジョブ 45 本を準備 |
 | 10 | 楕円距離観測（能動的センシング）で信念は効くか | [10-tagre-elliptic.md](10-tagre-elliptic.md) | tagre | 2 seed 完走（FLOPs 未一致に注意） |
 | 11 | 画像観測（Minecraft）で動くか | [11-minecraft.md](11-minecraft.md) | MineRL | ほぼ完走 |
 | 12 | 現在観測を方策に直結すると差は埋まるか（leak 2 × 3） | [12-obs-leak.md](12-obs-leak.md) | tagr / mirror2 | seed 10〜11 完走、12〜14 待ち |
