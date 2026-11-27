@@ -91,6 +91,7 @@ _LEGACY_MODEL_DEFAULTS: dict[str, object] = {
     "gaussian_std_mode": "network",
     "gaussian_log_std_init": 0.0,
     "input_fourier_frequencies": [],
+    "input_previous_reward": False,
     "future_prediction_steps": 0,
     "future_prediction_max_lead": 10,
     "future_prediction_learning_rate": 0.002,

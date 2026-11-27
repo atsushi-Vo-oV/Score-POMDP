@@ -253,6 +253,7 @@ _MODEL_KEYS = frozenset(
         "gaussian_std_mode",
         "gaussian_log_std_init",
         "input_fourier_frequencies",
+        "input_previous_reward",
         "future_prediction_steps",
         "future_prediction_max_lead",
         "future_prediction_learning_rate",
@@ -473,6 +474,7 @@ _LEGACY_DEFAULTS: dict[str, dict[str, JSONValue]] = {
         # positive integers k: inputs standardised with statistics from random-action episodes (the
         # same procedure for every task) and extended by sin / cos (k pi z / 3) (sb_pomdp.envs).
         "input_fourier_frequencies": [],
+        "input_previous_reward": False,
         # Opt-in prediction of the later observations of the same episode (sb_pomdp.future_prediction);
         # 0 steps = off (nothing is built, no random numbers are drawn).
         "future_prediction_steps": 0,
@@ -1134,6 +1136,8 @@ def _validate_model(value: Any) -> Mapping[str, Any]:
     fourier = section["input_fourier_frequencies"]
     if not isinstance(fourier, list) or any(isinstance(k, bool) or not isinstance(k, int) or k <= 0 for k in fourier):
         raise ConfigError("model.input_fourier_frequencies must be a list of positive integers")
+    if not isinstance(section["input_previous_reward"], bool):
+        raise ConfigError("model.input_previous_reward must be boolean")
     if section["gaussian_std_mode"] not in {"network", "parameter"}:
         raise ConfigError("model.gaussian_std_mode must be network or parameter")
     log_std_init = section["gaussian_log_std_init"]

@@ -51,6 +51,23 @@ ARMS = [
     ("mirror2", "light2", "trysvgdlight2_mirror2_tf-svgd", {}, {"policy_observation_input": True},
      {"num_envs": 64, "minibatch_size": 2048, "total_steps": 1638400}, 200, "obs64",
      "light TF-SVGD v2, the actor reads the observation, 64 environments"),
+    # experiment 39: each model's best setting so far plus the reward of the previous step as an input
+    # (model.input_previous_reward, the same for every task and method)
+    ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {}, {**FP, "input_previous_reward": True}, {}, 100, "fpr",
+     "light TF-SVGD v2, later observations, the previous reward as an input"),
+    ("tps", "gru", "trysvgd_tps_base", {"methods": ["gru"]}, {**FP, "input_previous_reward": True}, {}, 100, "fpr",
+     "GRU, later observations, the previous reward as an input"),
+    ("tps", "pf_v3", "trysvgd_tps_pf_v3", {}, {**FP, "input_previous_reward": True}, {}, 100, "fpr",
+     "particle filter v3, later observations, the previous reward as an input"),
+    ("mirror2", "light2", "trysvgdlight2_mirror2_tf-svgd", {},
+     {**FP, "policy_observation_input": True, "input_previous_reward": True}, {}, 200, "fpobsr",
+     "light TF-SVGD v2, later observations, the actor reads the observation, the previous reward as an input"),
+    ("mirror2", "gru", "trysvgd_mirror2_gru", {"methods": ["gru"]},
+     {**FP, "policy_observation_input": True, "input_previous_reward": True}, {}, 200, "fpobsr",
+     "GRU, later observations, the actor reads the observation, the previous reward as an input"),
+    ("mirror2", "pf_v3", "trysvgd_mirror2_pf_v3", {},
+     {**FP, "policy_observation_input": True, "input_previous_reward": True}, {}, 200, "fpobsr",
+     "particle filter v3, later observations, the actor reads the observation, the previous reward as an input"),
 ]
 NAMES = {"light2": ("trysvgdlight2_{t}_tf-svgd-hk{v}", "trysvgdlight2-{t}-tf-svgd-hk{v}-v1", "trysvgdlight2_{t}_svgd-hk{v}"),
          "gru": ("trysvgd_{t}_gru-hk{v}", "trysvgd-{t}-gru-hk{v}-v1", "trysvgd_{t}_gru-hk{v}"),

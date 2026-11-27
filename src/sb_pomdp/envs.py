@@ -2122,11 +2122,69 @@ class FourierObservationEnv:
         return fourier_encode(self._environment.oracle_features(), self._oracle_mean, self._oracle_std, self._frequencies)
 
 
+_REWARD_STATS: dict[str, tuple[float, float]] = {}
+
+
+def _reward_statistics(name: str, config: Mapping[str, Any] | None) -> tuple[float, float]:
+    """Mean and standard deviation of the per-step reward under uniformly random actions (the same procedure and seed
+    as :func:`_fourier_statistics`); cached per task and configuration."""
+
+    import json
+
+    key = json.dumps([name, dict(config or {})], sort_keys=True, default=str)
+    if key not in _REWARD_STATS:
+        rng = np.random.default_rng(_FOURIER_STATS_SEED)
+        probe = make_env(name, config, seed=_FOURIER_STATS_SEED)
+        rewards = []
+        for episode in range(_FOURIER_STATS_EPISODES):
+            probe.reset(seed=_FOURIER_STATS_SEED + episode)
+            while True:
+                _, reward, terminated, truncated, _ = probe.step(_random_environment_action(probe.action_spec, rng))
+                rewards.append(float(reward))
+                if terminated or truncated:
+                    break
+        values = np.asarray(rewards, dtype=np.float64)
+        std = float(values.std())
+        _REWARD_STATS[key] = (float(values.mean()), std if std > 1e-6 else 1.0)
+    return _REWARD_STATS[key]
+
+
+class PreviousRewardEnv:
+    """Wrap an environment so that every observation ends with the reward received on the step that produced it
+    (standardised; 0 after a reset, before any reward).  The agent sees the reward it is trained on, one step later,
+    as one more observation entry.  True-state features and everything else are the wrapped environment's."""
+
+    def __init__(self, environment: Any, name: str, config: Mapping[str, Any] | None) -> None:
+        self._environment = environment
+        self._reward_mean, self._reward_std = _reward_statistics(name, config)
+        self.observation_dim = int(environment.observation_dim) + 1
+
+    def __getattr__(self, attribute: str) -> Any:
+        return getattr(self._environment, attribute)
+
+    @staticmethod
+    def _append(observation: Any, value: float) -> np.ndarray:
+        flat = np.asarray(observation, dtype=np.float32).reshape(-1)
+        return np.concatenate([flat, np.asarray([value], dtype=np.float32)])
+
+    def reset(self, seed: int | None = None) -> tuple[np.ndarray, dict[str, Any]]:
+        observation, info = self._environment.reset(seed=seed)
+        return self._append(observation, 0.0), info
+
+    def step(self, action: Any) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
+        observation, reward, terminated, truncated, info = self._environment.step(action)
+        scaled = (float(reward) - self._reward_mean) / self._reward_std
+        return self._append(observation, scaled), reward, terminated, truncated, info
+
+
 def make_model_env(name: str, config: Mapping[str, Any] | None, seed: int | None, model_config: Mapping[str, Any]) -> Any:
-    """make_env plus the model's opt-in input encoding (model.input_fourier_frequencies; empty = none)."""
+    """make_env plus the model's opt-in input encodings: model.input_fourier_frequencies (empty = none), then
+    model.input_previous_reward (false = none)."""
 
     environment = make_env(name, config, seed=seed)
     frequencies = list(model_config.get("input_fourier_frequencies") or [])
     if frequencies:
         environment = FourierObservationEnv(environment, name, config, frequencies)
+    if bool(model_config.get("input_previous_reward", False)):
+        environment = PreviousRewardEnv(environment, name, config)
     return environment
