@@ -87,6 +87,17 @@ ARMS = [
     ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
      {**FP, "input_previous_reward": True, "score_output_init_scale": 0.01}, {}, 100, "fprsi",
      "light TF-SVGD v2, later observations, the previous reward as an input, score networks start small"),
+    # experiment 42: tps, experiment 39's arms plus the current observation (with the previous reward) to the actor
+    # and critic (model.policy_observation_input), as on mirror2
+    ("tps", "gru", "trysvgd_tps_base", {"methods": ["gru"]},
+     {**FP, "input_previous_reward": True, "policy_observation_input": True}, {}, 100, "fprobs",
+     "GRU, later observations, the previous reward as an input, the actor reads the observation"),
+    ("tps", "pf_v3", "trysvgd_tps_pf_v3", {},
+     {**FP, "input_previous_reward": True, "policy_observation_input": True}, {}, 100, "fprobs",
+     "particle filter v3, later observations, the previous reward as an input, the actor reads the observation"),
+    ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
+     {**FP, "input_previous_reward": True, "policy_observation_input": True}, {}, 100, "fprobs",
+     "light TF-SVGD v2, later observations, the previous reward as an input, the actor reads the observation"),
 ]
 NAMES = {"light2": ("trysvgdlight2_{t}_tf-svgd-hk{v}", "trysvgdlight2-{t}-tf-svgd-hk{v}-v1", "trysvgdlight2_{t}_svgd-hk{v}"),
          "gru": ("trysvgd_{t}_gru-hk{v}", "trysvgd-{t}-gru-hk{v}-v1", "trysvgd_{t}_gru-hk{v}"),

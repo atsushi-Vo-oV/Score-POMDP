@@ -48,6 +48,7 @@ tagr（鬼ごっこ、距離観測、1293）、tagre（楕円距離、環境 64�
 | 39 | 直前の報酬を入力に足すと（`model.input_previous_reward`、各モデルの最良の設定に追加） | [39-hike-previous-reward.md](39-hike-previous-reward.md) | mirror2 / tps | 2026-11-27: 選択肢・設定 6 個・ジョブ 30 本を準備し、同日 seed 10・11 の 12 本を投入（木 v46）。tps は GRU −196 / −228・PF −220 / −229 と改善、light は変わらず |
 | 40 | 後の観測の予測を全履歴に逆伝播すると（`model.future_prediction_replay=full`、実験 39 の tps に追加） | [40-hike-full-history-prediction.md](40-hike-full-history-prediction.md) | tps | 2026-11-27: 設定 3 個・ジョブ 15 本を準備し、同日 GRU と light の 4 本を投入（木 v47） |
 | 41 | light v2 のスコア網を小さく初期化すると（`model.score_output_init_scale=0.01`、初期化時の粒子の発散を防ぐ） | [41-light-score-init.md](41-light-score-init.md) | mirror2 / tps | 2026-11-27: 選択肢・設定 2 個・ジョブ 10 本を準備し、同日 7 本を投入（木 v48） |
+| 42 | tps でも方策と価値に今の観測を渡すと（rxn 型 + 直前の報酬に `model.policy_observation_input` を追加） | [42-tps-observation-to-actor.md](42-tps-observation-to-actor.md) | tps | 2026-11-27: 設定 3 個・ジョブ 15 本を準備 |
 | 10 | 楕円距離観測（能動的センシング）で信念は効くか | [10-tagre-elliptic.md](10-tagre-elliptic.md) | tagre | 2 seed 完走（FLOPs 未一致に注意） |
 | 11 | 画像観測（Minecraft）で動くか | [11-minecraft.md](11-minecraft.md) | MineRL | ほぼ完走 |
 | 12 | 現在観測を方策に直結すると差は埋まるか（leak 2 × 3） | [12-obs-leak.md](12-obs-leak.md) | tagr / mirror2 | seed 10〜11 完走、12〜14 待ち |
