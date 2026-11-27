@@ -264,6 +264,7 @@ _MODEL_KEYS = frozenset(
         "future_prediction_freeze_belief",
         "future_prediction_max_pairs",
         "future_prediction_normalize_observations",
+        "future_prediction_loss",
         "particle_clip",
         "score_clip",
         "energy_hidden",
@@ -488,6 +489,7 @@ _LEGACY_DEFAULTS: dict[str, dict[str, JSONValue]] = {
         "future_prediction_freeze_belief": True,
         "future_prediction_max_pairs": 0,
         "future_prediction_normalize_observations": True,
+        "future_prediction_loss": "nll",
         "policy_head_kind": "mlp",
         "alpha_pieces": 16,
         "alpha_temperature": 1.0,
@@ -1156,6 +1158,8 @@ def _validate_model(value: Any) -> Mapping[str, Any]:
     _positive_integer_list(section["future_prediction_hidden"], "model.future_prediction_hidden")
     _integer(section["future_prediction_components"], "model.future_prediction_components")
     _positive_number(section["future_prediction_sigma_min"], "model.future_prediction_sigma_min")
+    if section["future_prediction_loss"] not in {"nll", "mse"}:
+        raise ConfigError("model.future_prediction_loss must be nll or mse")
     if section["future_prediction_replay"] not in {"stored", "tbptt_1", "full"}:
         raise ConfigError("model.future_prediction_replay must be stored, tbptt_1 or full")
     _boolean(section["future_prediction_freeze_belief"], "model.future_prediction_freeze_belief")

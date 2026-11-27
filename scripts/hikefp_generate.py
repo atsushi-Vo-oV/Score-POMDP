@@ -113,6 +113,17 @@ ARMS = [
     ("mirror2", "light2", "trysvgdlight2_mirror2_tf-svgd", {},
      {**FP, "policy_observation_input": True, "transition_persistence_init": 4.0, "transition_persistence_kernel": 4.0}, {}, 200,
      "fpobstm", "light TF-SVGD v2, later observations, the actor reads the observation, transition starts as a pull to the near previous particles"),
+    # experiment 44: the later-observation loss as the squared error of the predictive mean instead of the likelihood
+    # (model.future_prediction_loss=mse), on each model's experiment 39 / 38 setting
+    ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
+     {**FP, "input_previous_reward": True, "future_prediction_loss": "mse"}, {}, 100, "fprmse",
+     "light TF-SVGD v2, later observations by squared error, the previous reward as an input"),
+    ("tps", "gru", "trysvgd_tps_base", {"methods": ["gru"]},
+     {**FP, "input_previous_reward": True, "future_prediction_loss": "mse"}, {}, 100, "fprmse",
+     "GRU, later observations by squared error, the previous reward as an input"),
+    ("mirror2", "light2", "trysvgdlight2_mirror2_tf-svgd", {},
+     {**FP, "policy_observation_input": True, "future_prediction_loss": "mse"}, {}, 200, "fpobsmse",
+     "light TF-SVGD v2, later observations by squared error, the actor reads the observation"),
 ]
 NAMES = {"light2": ("trysvgdlight2_{t}_tf-svgd-hk{v}", "trysvgdlight2-{t}-tf-svgd-hk{v}-v1", "trysvgdlight2_{t}_svgd-hk{v}"),
          "gru": ("trysvgd_{t}_gru-hk{v}", "trysvgd-{t}-gru-hk{v}-v1", "trysvgd_{t}_gru-hk{v}"),

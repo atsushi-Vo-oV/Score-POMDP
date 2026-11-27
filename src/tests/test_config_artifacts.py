@@ -93,6 +93,7 @@ _LEGACY_MODEL_DEFAULTS: dict[str, object] = {
     "input_fourier_frequencies": [],
     "input_previous_reward": False,
     "future_prediction_steps": 0,
+    "future_prediction_loss": "nll",
     "future_prediction_max_lead": 10,
     "future_prediction_learning_rate": 0.002,
     "future_prediction_hidden": [64, 64],

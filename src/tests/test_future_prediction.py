@@ -424,3 +424,57 @@ class _InfGradient(torch.autograd.Function):
     @staticmethod
     def backward(ctx, grad):  # noqa: ANN001, ANN205
         return torch.full_like(grad, float("inf"))
+
+
+# ---------------------------------------------------------------------------- squared-error loss
+
+
+def test_mean_prediction_is_the_weighted_average_of_the_means() -> None:
+    torch.manual_seed(0)
+    particles = FuturePredictor(kind="particles", input_dim=3, action_feature_dim=1, observation_dim=2, max_lead=2,
+                                hidden=(4,), components=4, sigma_min=0.02)
+    states, actions, lead = torch.randn(5, 6, 3), torch.randn(5, 2), torch.tensor([1, 2, 1, 2, 1])
+    side = particles._side(actions, lead)
+    means = particles.network(torch.cat((states, side[:, None, :].expand(5, 6, -1)), dim=-1))[..., :2]
+    torch.testing.assert_close(particles.mean_prediction(states, actions, lead), means.mean(1))
+    logw = torch.randn(5, 6)
+    expected = (torch.softmax(logw, 1)[..., None] * means).sum(1)
+    torch.testing.assert_close(particles.mean_prediction(states, actions, lead, log_weights=logw), expected)
+    features = FuturePredictor(kind="features", input_dim=3, action_feature_dim=1, observation_dim=2, max_lead=2,
+                               hidden=(4,), components=4, sigma_min=0.02)
+    flat = torch.randn(5, 3)
+    out = features.network(torch.cat((flat, features._side(actions, lead)), dim=-1)).reshape(5, 4, 5)
+    expected = (torch.softmax(out[..., 0], 1)[..., None] * out[..., 1:3]).sum(1)
+    torch.testing.assert_close(features.mean_prediction(flat, actions, lead), expected)
+
+
+def test_mse_loss_trains_and_differs_from_the_likelihood(tmp_path: Path) -> None:
+    from sb_pomdp.future_prediction import FuturePrediction
+
+    def fit(loss: str) -> tuple[float, list[torch.Tensor]]:
+        torch.manual_seed(0)
+        belief = torch.nn.Linear(2, 3)
+        settings = FuturePredictionSettings(
+            steps=3, max_lead=2, learning_rate=1e-2, hidden=(4,), components=2, sigma_min=0.02, replay="sequence",
+            freeze_belief=True, max_pairs=0, normalize=True, loss=loss,
+        )
+        future = FuturePrediction(
+            belief, settings, kind="features", input_dim=3, action_feature_dim=1, observation_dim=2,
+            belief_parameters=list(belief.parameters()), seed=0, device=torch.device("cpu"),
+        )
+        observations = torch.randn(6, 2, 2)
+        starts = torch.zeros(6, 2, dtype=torch.bool)
+        starts[0] = True
+        value = future.train_on(lambda: (belief(observations), None), observations=observations,
+                                previous_actions=torch.randn(6, 2, 1), episode_starts=starts)
+        return value, [p.detach().clone() for p in belief.parameters()]
+
+    nll, nll_weights = fit("nll")
+    mse, mse_weights = fit("mse")
+    assert math.isfinite(mse) and mse >= 0.0
+    assert any(not torch.equal(a, b) for a, b in zip(nll_weights, mse_weights))
+
+
+def test_unknown_loss_is_rejected() -> None:
+    with pytest.raises(ConfigError):
+        load_config("config/local.json").with_overrides({"model.future_prediction_loss": "l1"})

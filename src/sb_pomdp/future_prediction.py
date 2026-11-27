@@ -58,6 +58,7 @@ class FuturePredictionSettings:
     freeze_belief: bool
     max_pairs: int
     normalize: bool
+    loss: str = "nll"
 
     @classmethod
     def from_model_config(cls, model_config: dict[str, Any]) -> FuturePredictionSettings | None:
@@ -77,6 +78,7 @@ class FuturePredictionSettings:
             freeze_belief=bool(model_config["future_prediction_freeze_belief"]),
             max_pairs=int(model_config["future_prediction_max_pairs"]),
             normalize=bool(model_config["future_prediction_normalize_observations"]),
+            loss=str(model_config.get("future_prediction_loss", "nll")),
         )
 
 
@@ -199,6 +201,30 @@ class FuturePredictor(nn.Module):
         component = (-0.5 * z.square() - sigma.log()).sum(-1)
         return torch.logsumexp(torch.log_softmax(logit, dim=1) + component, dim=1)
 
+    def mean_prediction(
+        self,
+        states: torch.Tensor,
+        actions: torch.Tensor,
+        lead: torch.Tensor,
+        *,
+        log_weights: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """The predictive mean ``E[target | belief, actions]`` per row, ``[B, O]``: the (weighted) average of the
+        per-particle means, or the mixture-weighted average of the component means.  The widths play no part."""
+
+        side = self._side(actions, lead)
+        if self.kind == "particles":
+            batch, particles = states.shape[0], states.shape[1]
+            out = self.network(torch.cat((states, side[:, None, :].expand(batch, particles, -1)), dim=-1))
+            mean = out[..., : self.observation_dim]
+            if log_weights is None:
+                return mean.mean(dim=1)
+            return (torch.softmax(log_weights, dim=1)[..., None] * mean).sum(dim=1)
+        batch = states.shape[0]
+        out = self.network(torch.cat((states, side), dim=-1)).reshape(batch, self.components, 1 + 2 * self.observation_dim)
+        logit, mean = out[..., 0], out[..., 1 : 1 + self.observation_dim]
+        return (torch.softmax(logit, dim=1)[..., None] * mean).sum(dim=1)
+
 
 class FuturePrediction:
     """The predictor, its Adam optimizer, and the per-update training loop."""
@@ -273,7 +299,9 @@ class FuturePrediction:
         previous_actions: torch.Tensor,
         episode_starts: torch.Tensor,
     ) -> float:
-        """Fit the settings' number of steps on one rollout; returns the final negative log-likelihood.
+        """Fit the settings' number of steps on one rollout; returns the final loss.
+
+        The loss is the negative log-likelihood, or the squared error of the predictive mean (loss="mse").
 
         ``states`` is a callable returning ``(states, log_weights | None)`` with the belief graph
         attached: ``[T, N, K, D]`` particles (with ``[T, N, K]`` log-weights) or ``[T, N, F]`` features.
@@ -298,13 +326,18 @@ class FuturePrediction:
                 ]
             selected = state[t_index[rows], n_index[rows]]
             weights = None if log_weights is None else log_weights[t_index[rows], n_index[rows]]
-            loss = -self.predictor.log_likelihood(
-                selected,
-                actions[rows],
-                lead[rows],
-                target[rows],
-                log_weights=weights,
-            ).mean()
+            if self.settings.loss == "mse":
+                # squared error of the predictive mean: no width can absorb what the belief does not carry
+                prediction = self.predictor.mean_prediction(selected, actions[rows], lead[rows], log_weights=weights)
+                loss = 0.5 * (prediction - target[rows]).square().sum(-1).mean()
+            else:
+                loss = -self.predictor.log_likelihood(
+                    selected,
+                    actions[rows],
+                    lead[rows],
+                    target[rows],
+                    log_weights=weights,
+                ).mean()
             self.optimizer.zero_grad(set_to_none=True)
             if not torch.isfinite(loss.detach()):
                 self.skipped_steps += 1                 # a non-finite loss: no step (the belief keeps its weights)
