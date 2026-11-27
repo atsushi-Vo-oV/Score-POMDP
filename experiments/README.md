@@ -52,8 +52,8 @@ tagr（鬼ごっこ、距離観測、1293）、tagre（楕円距離、環境 64�
 | 43 | light v2 の遷移の網を「前の雲へ戻る場」から始めると（実験 30 の v2-initialized / -mix を mirror2 / tps の最良の設定に追加） | [43-light-transition-init-hike.md](43-light-transition-init-hike.md) | mirror2 / tps | 2026-11-27: 診断（light の信念は tps で符号を積み上げない）、設定 4 個・ジョブ 20 本を準備し、同日 8 本を投入（木 v50） |
 | 44 | 後の観測の予測を二乗誤差で学ぶと（`model.future_prediction_loss=mse`、light の記憶） | [44-future-prediction-mse.md](44-future-prediction-mse.md) | mirror2 / tps | 2026-11-27: 選択肢・設定 3 個・ジョブ 15 本を準備し、同日 6 本を投入（木 v51） |
 | 45 | tps の最良の腕で PPO の予算を変えると（環境 64 / エントロピー 0 / 更新 300） | [45-tps-ppo-budget.md](45-tps-ppo-budget.md) | tps | 2026-11-27: 設定 4 個・ジョブ 20 本を準備し、同日 8 本を投入（木 v52）。GRU の環境 64 で −181 / −173、エントロピー 0 は効かない |
-| 46 | 1 更新の環境数を 64 にすると（tps の PF / light、mirror2 の light、GRU の seed 12〜14） | [46-hike-64-environments.md](46-hike-64-environments.md) | mirror2 / tps | 2026-11-27: 設定 3 個・ジョブ 15 本を準備 |
-| 47 | light v2 に履歴を運ぶ経路を（前の粒子から始める warm start / スコア網の幅 64） | [47-light-memory-path.md](47-light-memory-path.md) | tps | 2026-11-27: 設定 2 個・ジョブ 10 本を準備 |
+| 46 | 1 更新の環境数を 64 にすると（tps の PF / light、mirror2 の light、GRU の seed 12〜14） | [46-hike-64-environments.md](46-hike-64-environments.md) | mirror2 / tps | 2026-11-27: 設定 3 個・ジョブ 15 本を準備し、同日 9 本を投入（木 v52 / v53） |
+| 47 | light v2 に履歴を運ぶ経路を（前の粒子から始める warm start / スコア網の幅 64） | [47-light-memory-path.md](47-light-memory-path.md) | tps | 2026-11-27: 設定 2 個・ジョブ 10 本を準備し、同日 4 本を投入（木 v53） |
 | 10 | 楕円距離観測（能動的センシング）で信念は効くか | [10-tagre-elliptic.md](10-tagre-elliptic.md) | tagre | 2 seed 完走（FLOPs 未一致に注意） |
 | 11 | 画像観測（Minecraft）で動くか | [11-minecraft.md](11-minecraft.md) | MineRL | ほぼ完走 |
 | 12 | 現在観測を方策に直結すると差は埋まるか（leak 2 × 3） | [12-obs-leak.md](12-obs-leak.md) | tagr / mirror2 | seed 10〜11 完走、12〜14 待ち |
