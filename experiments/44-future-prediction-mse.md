@@ -13,7 +13,7 @@
 - **本数**: seed 10・11 の 6 本。
 - **測るもの**: 100 話の検証平均と、`scripts/diag_tps_probe2.py` の符号の読み出し(light が今の入力だけを超えるか)。
 - **設定とジョブ**: 生成 `scripts/hikefp_generate.py`、`config/*-hkfprmse.json`・`config/*-hkfpobsmse.json`、`jobs/hikefp/`。
-- **状態**: 2026-11-27、準備。
+- **状態**: 2026-11-27、準備(コミット 02e56da、木 v51、GPU で tps の 2 腕を 1 更新ずつ動作確認)。同日 19:10 に 6 本を先頭へ投入。
 
 ## 結果の解説
 

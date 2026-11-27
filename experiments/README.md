@@ -50,7 +50,7 @@ tagr（鬼ごっこ、距離観測、1293）、tagre（楕円距離、環境 64�
 | 41 | light v2 のスコア網を小さく初期化すると（`model.score_output_init_scale=0.01`、初期化時の粒子の発散を防ぐ） | [41-light-score-init.md](41-light-score-init.md) | mirror2 / tps | 2026-11-27: 選択肢・設定 2 個・ジョブ 10 本を準備し、同日 7 本を投入（木 v48） |
 | 42 | tps でも方策と価値に今の観測を渡すと（rxn 型 + 直前の報酬に `model.policy_observation_input` を追加） | [42-tps-observation-to-actor.md](42-tps-observation-to-actor.md) | tps | 2026-11-27: 設定 3 個・ジョブ 15 本を準備し、同日 6 本を投入（木 v49） |
 | 43 | light v2 の遷移の網を「前の雲へ戻る場」から始めると（実験 30 の v2-initialized / -mix を mirror2 / tps の最良の設定に追加） | [43-light-transition-init-hike.md](43-light-transition-init-hike.md) | mirror2 / tps | 2026-11-27: 診断（light の信念は tps で符号を積み上げない）、設定 4 個・ジョブ 20 本を準備し、同日 8 本を投入（木 v50） |
-| 44 | 後の観測の予測を二乗誤差で学ぶと（`model.future_prediction_loss=mse`、light の記憶） | [44-future-prediction-mse.md](44-future-prediction-mse.md) | mirror2 / tps | 2026-11-27: 選択肢・設定 3 個・ジョブ 15 本を準備 |
+| 44 | 後の観測の予測を二乗誤差で学ぶと（`model.future_prediction_loss=mse`、light の記憶） | [44-future-prediction-mse.md](44-future-prediction-mse.md) | mirror2 / tps | 2026-11-27: 選択肢・設定 3 個・ジョブ 15 本を準備し、同日 6 本を投入（木 v51） |
 | 10 | 楕円距離観測（能動的センシング）で信念は効くか | [10-tagre-elliptic.md](10-tagre-elliptic.md) | tagre | 2 seed 完走（FLOPs 未一致に注意） |
 | 11 | 画像観測（Minecraft）で動くか | [11-minecraft.md](11-minecraft.md) | MineRL | ほぼ完走 |
 | 12 | 現在観測を方策に直結すると差は埋まるか（leak 2 × 3） | [12-obs-leak.md](12-obs-leak.md) | tagr / mirror2 | seed 10〜11 完走、12〜14 待ち |
