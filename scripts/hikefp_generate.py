@@ -79,6 +79,14 @@ ARMS = [
     ("tps", "pf_v3", "trysvgd_tps_pf_v3", {},
      {**FP, "input_previous_reward": True, "future_prediction_replay": "full"}, {}, 100, "fprf",
      "particle filter v3, later observations through the whole history, the previous reward as an input"),
+    # experiment 41: light v2 with the last layer of every score network started at 0.01 x
+    # (model.score_output_init_scale; no bound on the particles or the score)
+    ("mirror2", "light2", "trysvgdlight2_mirror2_tf-svgd", {},
+     {**FP, "policy_observation_input": True, "score_output_init_scale": 0.01}, {}, 200, "fpobssi",
+     "light TF-SVGD v2, later observations, the actor reads the observation, score networks start small"),
+    ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
+     {**FP, "input_previous_reward": True, "score_output_init_scale": 0.01}, {}, 100, "fprsi",
+     "light TF-SVGD v2, later observations, the previous reward as an input, score networks start small"),
 ]
 NAMES = {"light2": ("trysvgdlight2_{t}_tf-svgd-hk{v}", "trysvgdlight2-{t}-tf-svgd-hk{v}-v1", "trysvgdlight2_{t}_svgd-hk{v}"),
          "gru": ("trysvgd_{t}_gru-hk{v}", "trysvgd-{t}-gru-hk{v}-v1", "trysvgd_{t}_gru-hk{v}"),

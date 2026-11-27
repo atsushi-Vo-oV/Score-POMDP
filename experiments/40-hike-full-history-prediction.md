@@ -12,7 +12,7 @@
 
 - **本数**: GRU と light の seed 10・11 の 4 本を先に。PF は後で。
 - **設定とジョブ**: 生成 `scripts/hikefp_generate.py`、`config/*-hkfprf.json`(3 個)、`jobs/hikefp/`。
-- **状態**: 2026-11-27、準備。
+- **状態**: 2026-11-27、準備(コミット d2aec69、木 v47、GPU で GRU を 1 更新動作確認)。同日 16:09 に GRU と light の 4 本を投入。
 
 ## 結果の解説
 
