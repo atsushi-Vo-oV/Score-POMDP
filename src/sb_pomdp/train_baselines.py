@@ -1953,7 +1953,12 @@ def train_baseline_single(
                         previous_actions=rollout.inputs[..., observation_dim : observation_dim + action_dim],
                         episode_starts=rollout.episode_starts,
                     )
-                    LOGGER.info("future_prediction update=%d nll=%.4f", update, future_nll)
+                    LOGGER.info(
+                        "future_prediction update=%d nll=%.4f skipped_steps=%d",
+                        update,
+                        future_nll,
+                        future.skipped_steps,
+                    )
             else:
                 ppo_metrics = _update_recurrent_prediction(
                     model,

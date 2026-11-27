@@ -23,6 +23,21 @@ def test_symlog_and_symexp_are_exact_inverses_and_compress_tails() -> None:
     assert torch.all(torch.sign(symlog(values)) == torch.sign(values))
 
 
+def test_symexp_stays_finite_for_an_outlying_critic_output() -> None:
+    """A critic output far outside its targets maps to a large finite value, never to inf (float32)."""
+
+    from sb_pomdp.value_transform import SYMEXP_MAX_LOG
+
+    out = torch.tensor([-121.5, -SYMEXP_MAX_LOG, -6.0, 0.0, 6.0, 500.0, float("inf")], requires_grad=True)
+    raw = symexp(out)
+    assert torch.isfinite(raw).all()
+    assert raw[0].item() == raw[1].item() == pytest.approx(-torch.expm1(torch.tensor(SYMEXP_MAX_LOG)).item())
+    assert raw[2].item() == pytest.approx(-torch.expm1(torch.tensor(6.0)).item())
+    assert torch.isfinite(raw.square().sum() * 4096)  # an advantage std over a rollout stays finite
+    raw[2:5].sum().backward()
+    assert torch.isfinite(out.grad).all() and out.grad[2].item() > 0
+
+
 def test_identity_transform_returns_the_same_tensor_object() -> None:
     transform = ValueTransform("none")
     tensor = torch.randn(5)

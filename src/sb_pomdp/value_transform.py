@@ -30,10 +30,17 @@ def symlog(value: torch.Tensor) -> torch.Tensor:
     return torch.sign(value) * torch.log1p(torch.abs(value))
 
 
-def symexp(value: torch.Tensor) -> torch.Tensor:
-    """Exact inverse of :func:`symlog`."""
+# A critic can extrapolate far outside its targets at a rare input (2026-11-27: one PF state gave -121.5,
+# where every symlog return of the task is within +-7).  expm1 of that overflows float32 to inf, and one inf
+# value turns every normalised advantage of the rollout into NaN.  Above this cap the raw value is ~1e13, far
+# beyond any return here, and its square still fits float32; at or below it the map is unchanged.
+SYMEXP_MAX_LOG = 30.0
 
-    return torch.sign(value) * torch.expm1(torch.abs(value))
+
+def symexp(value: torch.Tensor) -> torch.Tensor:
+    """Inverse of :func:`symlog` (exact for ``|value| <= SYMEXP_MAX_LOG``, held at the cap beyond it)."""
+
+    return torch.sign(value) * torch.expm1(torch.abs(value).clamp(max=SYMEXP_MAX_LOG))
 
 
 class ValueTransform:

@@ -366,3 +366,61 @@ def test_unfrozen_belief_is_moved_by_ppo_too(tmp_path: Path) -> None:
     frozen = _model_state(_run_score(_score_config(tmp_path, **{**ON, "model.future_prediction_learning_rate": 1e-12}), tmp_path, "sep", max_updates=1))
     differences = [float((state["model"][k] - frozen["model"][k]).abs().max()) for k in state["model"] if k.startswith("belief.")]
     assert max(differences) > 1e-5
+
+
+# ---------------------------------------------------------------------------- non-finite steps
+
+
+@pytest.mark.parametrize("bad", ["loss", "gradient"])
+def test_non_finite_steps_are_skipped_and_leave_every_weight_unchanged(bad: str) -> None:
+    """A NaN loss or an inf gradient makes no optimizer step (the belief and the predictor keep their weights)."""
+
+    from sb_pomdp.future_prediction import FuturePrediction
+
+    torch.manual_seed(0)
+    steps, envs, obs_dim, act_dim = 6, 2, 2, 1
+    belief = torch.nn.Linear(obs_dim, 3)
+    settings = FuturePredictionSettings(
+        steps=3, max_lead=2, learning_rate=1e-2, hidden=(4,), components=2, sigma_min=0.02, replay="sequence",
+        freeze_belief=True, max_pairs=0, normalize=True,
+    )
+    future = FuturePrediction(
+        belief, settings, kind="features", input_dim=3, action_feature_dim=act_dim, observation_dim=obs_dim,
+        belief_parameters=list(belief.parameters()), seed=0, device=torch.device("cpu"),
+    )
+    observations = torch.randn(steps, envs, obs_dim)
+    previous_actions = torch.randn(steps, envs, act_dim)
+    starts = torch.zeros(steps, envs, dtype=torch.bool)
+    starts[0] = True
+    calls = {"n": 0}
+
+    def states():
+        calls["n"] += 1
+        features = belief(observations)
+        if calls["n"] == 2:  # only the second of the three steps is broken
+            if bad == "loss":
+                features = features * float("nan")
+            else:
+                features = features + (features * 0.0).detach() + _InfGradient.apply(features)
+        return features, None
+
+    before = [p.detach().clone() for p in (*belief.parameters(), *future.predictor.parameters())]
+    nll = future.train_on(states, observations=observations, previous_actions=previous_actions, episode_starts=starts)
+    after = [p.detach() for p in (*belief.parameters(), *future.predictor.parameters())]
+    assert future.skipped_steps == 1
+    assert math.isfinite(nll)
+    assert all(torch.isfinite(p).all() for p in after)
+    assert any(not torch.equal(a, b) for a, b in zip(before, after))  # the two good steps did move the weights
+    assert future.state_dict()["skipped_steps"] == 1
+
+
+class _InfGradient(torch.autograd.Function):
+    """Zero in the forward pass, an infinite gradient in the backward pass."""
+
+    @staticmethod
+    def forward(ctx, x):  # noqa: ANN001, ANN205
+        return torch.zeros_like(x)
+
+    @staticmethod
+    def backward(ctx, grad):  # noqa: ANN001, ANN205
+        return torch.full_like(grad, float("inf"))

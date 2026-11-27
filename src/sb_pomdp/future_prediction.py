@@ -233,6 +233,7 @@ class FuturePrediction:
         )
         self.seed = int(seed)
         self.updates_done = 0
+        self.skipped_steps = 0  # optimizer steps left out because the loss or the gradient was not finite
         self.observation_count = 0.0
         self.observation_mean = torch.zeros(observation_dim, dtype=torch.float64, device=device)
         self.observation_m2 = torch.zeros(observation_dim, dtype=torch.float64, device=device)
@@ -305,10 +306,17 @@ class FuturePrediction:
                 log_weights=weights,
             ).mean()
             self.optimizer.zero_grad(set_to_none=True)
+            if not torch.isfinite(loss.detach()):
+                self.skipped_steps += 1                 # a non-finite loss: no step (the belief keeps its weights)
+                continue
             loss.backward()
-            nn.utils.clip_grad_norm_(
+            norm = nn.utils.clip_grad_norm_(
                 [p for g in self.optimizer.param_groups for p in g["params"]], _GRADIENT_CLIP
             )
+            if not torch.isfinite(norm):
+                self.optimizer.zero_grad(set_to_none=True)
+                self.skipped_steps += 1                 # inf / NaN gradients would turn every weight into NaN
+                continue
             self.optimizer.step()
             loss_value = float(loss.detach())
         self.updates_done += 1
@@ -319,6 +327,7 @@ class FuturePrediction:
             "predictor": self.predictor.state_dict(),
             "optimizer": self.optimizer.state_dict(),
             "updates_done": self.updates_done,
+            "skipped_steps": self.skipped_steps,
             "observation_count": self.observation_count,
             "observation_mean": self.observation_mean,
             "observation_m2": self.observation_m2,
@@ -328,6 +337,7 @@ class FuturePrediction:
         self.predictor.load_state_dict(state["predictor"], strict=True)
         self.optimizer.load_state_dict(state["optimizer"])
         self.updates_done = int(state["updates_done"])
+        self.skipped_steps = int(state.get("skipped_steps", 0))
         self.observation_count = float(state["observation_count"])
         self.observation_mean = state["observation_mean"].to(self.observation_mean)
         self.observation_m2 = state["observation_m2"].to(self.observation_m2)

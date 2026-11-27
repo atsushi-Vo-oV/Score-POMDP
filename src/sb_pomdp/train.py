@@ -2518,7 +2518,12 @@ def train_single(
                 previous_actions=rollout.previous_actions,
                 episode_starts=rollout.initial,
             )
-            LOGGER.info("future_prediction update=%d nll=%.4f", update, future_nll)
+            LOGGER.info(
+                "future_prediction update=%d nll=%.4f skipped_steps=%d",
+                update,
+                future_nll,
+                future.skipped_steps,
+            )
         imitation_metrics = None
         if imitation is not None:
             imitation_metrics = (
