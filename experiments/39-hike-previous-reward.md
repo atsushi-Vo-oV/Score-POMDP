@@ -11,7 +11,7 @@
   | tps | light v2 | `trysvgdlight2-tps-tf-svgd-hkfpr-v1` | 実験 36 `hkfp`(−249 / −255) | 100 |
   | tps | GRU | `trysvgd-tps-gru-hkfpr-v1` | 実験 37 `hkfp`(−274 / −254) | 100 |
   | tps | PF v3 | `trysvgd-tps-pf-v3-hkfpr-v1` | 実験 37 `hkfp`(−255 / s11 は失敗、やり直し中) | 100 |
-  | mirror2 | light v2 | `trysvgdlight2-mirror2-tf-svgd-hkfpobsr-v1` | 実験 37 / 38 `hkfpobs`(−170 / −232 / s14 −209) | 200 |
+  | mirror2 | light v2 | `trysvgdlight2-mirror2-tf-svgd-hkfpobsr-v1` | 実験 37 / 38 `hkfpobs`(−165 / −239 / s14 −209) | 200 |
   | mirror2 | GRU | `trysvgd-mirror2-gru-hkfpobsr-v1` | 実験 38 `hkfpobs`(−155 / −145) | 200 |
   | mirror2 | PF v3 | `trysvgd-mirror2-pf-v3-hkfpobsr-v1` | 実験 38 `hkfpobs`(−162 / −172) | 200 |
 

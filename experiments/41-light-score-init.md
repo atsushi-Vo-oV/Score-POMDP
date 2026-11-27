@@ -7,7 +7,7 @@
 
   | 課題 | 腕 | campaign | 対照 | seed |
   |---|---|---|---|---|
-  | mirror2 | light v2、rxn 型 + 方策に今の観測 | `trysvgdlight2-mirror2-tf-svgd-hkfpobssi-v1` | 実験 37 / 38 `hkfpobs`(−170 / −232 / s12 / s13 失敗 / −209) | 10〜14 |
+  | mirror2 | light v2、rxn 型 + 方策に今の観測 | `trysvgdlight2-mirror2-tf-svgd-hkfpobssi-v1` | 実験 37 / 38 `hkfpobs`(−165 / −239 / s12 / s13 失敗 / −209) | 10〜14 |
   | tps | light v2、rxn 型 + 直前の報酬 | `trysvgdlight2-tps-tf-svgd-hkfprsi-v1` | 実験 39 `hkfpr`(−255 / −240) | 10・11 |
 
 - **本数**: 7 本。
