@@ -522,6 +522,7 @@ class ScoreBeliefActorCritic(nn.Module):
                 if model_config.get("initial_score_projection_precision") is None
                 else float(model_config["initial_score_projection_precision"])
             ),
+            score_output_init_scale=float(model_config.get("score_output_init_scale", 1.0)),
         )
         encoder_use_scores = bool(model_config.get("encoder_use_scores", True))
         self.value_encoder_mode = str(model_config.get("value_encoder", "shared"))

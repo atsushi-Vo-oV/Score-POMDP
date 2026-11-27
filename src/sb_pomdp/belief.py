@@ -474,6 +474,7 @@ class EnergyBelief(nn.Module):
         transition_persistence_units: str = "pair",
         transition_persistence_kernel: float | None = None,
         initial_score_projection_precision: float | None = None,
+        score_output_init_scale: float = 1.0,
     ) -> None:
         super().__init__()
         if initial_belief not in INITIAL_BELIEFS:
@@ -760,6 +761,25 @@ class EnergyBelief(nn.Module):
                 2 * state_dim + action_feature_dim,
                 1 + (_JOINT_CONTEXT_DIM if joint else state_dim) if direct else 1,
             )
+        # Scale of the last layer of every score network at the start (1: the usual orthogonal
+        # initialisation, every earlier run).  An untrained score applied again at every environment step
+        # can feed back through the previous particles and blow the cloud up before any learning (light v2,
+        # mirror2 seed 13: 6e17 at update 1); a small scale starts every score near zero without bounding
+        # the particles or the score.  No random numbers are drawn, so everything else starts the same.
+        # The persistence / projection initialisations below overwrite their networks afterwards.
+        self.score_output_init_scale = float(score_output_init_scale)
+        if not self.score_output_init_scale > 0.0:
+            raise ValueError("score_output_init_scale must be positive")
+        if self.score_output_init_scale != 1.0:
+            if self.energy_network_kind != "mlp":
+                raise ValueError("score_output_init_scale needs energy_network_kind=mlp")
+            with torch.no_grad():
+                for network in (self.initial_energy, self.observation_energy, self.transition_energy):
+                    if network is None:
+                        continue
+                    last = [layer for layer in network.modules() if isinstance(layer, nn.Linear)][-1]
+                    last.weight.mul_(self.score_output_init_scale)
+                    last.bias.mul_(self.score_output_init_scale)
         # Starting point of the transition network (None: the usual orthogonal initialisation, every
         # earlier run).  A positive number p overwrites the weights so that the transition term starts
         # as p * (mean of the previous cloud - x); see persistence_initialise_.

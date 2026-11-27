@@ -119,6 +119,7 @@ _LEGACY_MODEL_DEFAULTS: dict[str, object] = {
     "langevin_initial_noise": "normal",
     "langevin_observation_anchor_steps": "initial",
     "transition_persistence_init": None,
+    "score_output_init_scale": 1.0,
     "transition_persistence_units": "pair",
     "transition_persistence_kernel": None,
     "initial_score_projection_precision": None,

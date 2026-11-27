@@ -297,6 +297,7 @@ _MODEL_KEYS = frozenset(
         "langevin_initial_noise",
         "langevin_observation_anchor_steps",
         "transition_persistence_init",
+        "score_output_init_scale",
         "transition_persistence_units",
         "transition_persistence_kernel",
         "initial_score_projection_precision",
@@ -524,6 +525,7 @@ _LEGACY_DEFAULTS: dict[str, dict[str, JSONValue]] = {
         # nothing is added to the score).  Units: "pair" (exact, hidden width >= 2 x latent size) or
         # "single" (one unit per coordinate at the SiLU inflection point, hidden width >= latent size).
         "transition_persistence_init": None,
+        "score_output_init_scale": 1.0,
         "transition_persistence_units": "pair",
         "transition_persistence_kernel": None,
         "initial_score_projection_precision": None,
@@ -1001,6 +1003,11 @@ def _validate_model(value: Any) -> Mapping[str, Any]:
                 "model.langevin_observation_anchor_steps=all cannot be combined with an affine / network "
                 "model.langevin_proposal or model.langevin_warm_start"
             )
+    init_scale = section["score_output_init_scale"]
+    if isinstance(init_scale, bool) or not isinstance(init_scale, (int, float)) or not 0.0 < float(init_scale) <= 10.0:
+        raise ConfigError("model.score_output_init_scale must be a number in (0, 10]")
+    if float(init_scale) != 1.0 and section["energy_network_kind"] != "mlp":
+        raise ConfigError("model.score_output_init_scale needs model.energy_network_kind=mlp")
     persistence = section["transition_persistence_init"]
     if persistence is not None:
         _positive_number(persistence, "model.transition_persistence_init")

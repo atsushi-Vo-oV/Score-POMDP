@@ -68,6 +68,17 @@ ARMS = [
     ("mirror2", "pf_v3", "trysvgd_mirror2_pf_v3", {},
      {**FP, "policy_observation_input": True, "input_previous_reward": True}, {}, 200, "fpobsr",
      "particle filter v3, later observations, the actor reads the observation, the previous reward as an input"),
+    # experiment 40: the later-observation loss back-propagated through the whole replayed history
+    # (model.future_prediction_replay=full instead of the stored one-step replay), on top of experiment 39 (tps)
+    ("tps", "gru", "trysvgd_tps_base", {"methods": ["gru"]},
+     {**FP, "input_previous_reward": True, "future_prediction_replay": "full"}, {}, 100, "fprf",
+     "GRU, later observations through the whole history, the previous reward as an input"),
+    ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
+     {**FP, "input_previous_reward": True, "future_prediction_replay": "full"}, {}, 100, "fprf",
+     "light TF-SVGD v2, later observations through the whole history, the previous reward as an input"),
+    ("tps", "pf_v3", "trysvgd_tps_pf_v3", {},
+     {**FP, "input_previous_reward": True, "future_prediction_replay": "full"}, {}, 100, "fprf",
+     "particle filter v3, later observations through the whole history, the previous reward as an input"),
 ]
 NAMES = {"light2": ("trysvgdlight2_{t}_tf-svgd-hk{v}", "trysvgdlight2-{t}-tf-svgd-hk{v}-v1", "trysvgdlight2_{t}_svgd-hk{v}"),
          "gru": ("trysvgd_{t}_gru-hk{v}", "trysvgd-{t}-gru-hk{v}-v1", "trysvgd_{t}_gru-hk{v}"),
