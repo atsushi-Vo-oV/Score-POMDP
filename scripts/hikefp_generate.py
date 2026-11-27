@@ -1,0 +1,90 @@
+"""Generate the later-observation-prediction follow-up arms for the hike tasks (experiment 37): configs and job files.
+
+Base for every arm = experiment 36's settings: Gaussian policy with a learned state-independent width (log std 0 at
+start), bootstrap at the time limit, learning rate 1e-3, belief learning rate 2.5e-4, KAN heads and trunks (grid 16),
+and the later-observation prediction (rxn type, experiment 32: 96 Adam steps per update on the observations up to
+max_lead steps ahead, the belief frozen during PPO, no next-observation pretraining or interleaved phases).
+
+  tps      light v2  fpl30   max_lead 30 (on tps the signs show only 10-30 steps after a teleport, for the exact filter)
+           light v2  fpu3    300 PPO updates instead of 100
+           GRU       fp      the same prediction for the GRU (16-component mixture from the hidden state)
+           PF v3     fp      the same prediction for the particle filter
+  mirror2  light v2  fpobs   + the actor and critic also read the current observation
+           light v2  obs64   no later-observation prediction (usual next-observation prediction), the actor reads the
+                             observation, 64 environments per update (4x the data, same number of updates)
+
+Run from the repository root:
+    python scripts/hikefp_generate.py
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LF = chr(10)
+BASE_PPO = {"bootstrap_on_truncation": True, "learning_rate": 0.001, "belief_learning_rate": 0.00025}
+BASE_MODEL = {"gaussian_std_mode": "parameter", "gaussian_log_std_init": 0.0, "head_network_kind": "kan",
+              "trunk_network_kind": "kan", "kan_grid_size": 16}
+FP = {"prediction_pretrain_steps": 0, "prediction_interval_updates": 0, "prediction_phase_updates": 0,
+      "future_prediction_steps": 96, "future_prediction_max_lead": 10, "future_prediction_learning_rate": 0.0001,
+      "future_prediction_hidden": [64, 64], "future_prediction_sigma_min": 0.02, "future_prediction_freeze_belief": True,
+      "future_prediction_components": 16, "future_prediction_normalize_observations": True,
+      "future_prediction_replay": "stored"}
+# (task, arm, source config, comparison keys, model keys, ppo keys, PPO updates, text)
+ARMS = [
+    ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {}, {**FP, "future_prediction_max_lead": 30}, {}, 100, "fpl30",
+     "light TF-SVGD v2, later observations up to 30 steps ahead"),
+    ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {}, FP, {"total_steps": 614400}, 300, "fpu3",
+     "light TF-SVGD v2, later observations up to 10 steps ahead, 300 PPO updates"),
+    ("tps", "gru", "trysvgd_tps_base", {"methods": ["gru"]}, FP, {}, 100, "fp", "GRU, later observations up to 10 steps ahead"),
+    ("tps", "pf_v3", "trysvgd_tps_pf_v3", {}, FP, {}, 100, "fp", "particle filter v3, later observations up to 10 steps ahead"),
+    ("mirror2", "light2", "trysvgdlight2_mirror2_tf-svgd", {}, {**FP, "policy_observation_input": True}, {}, 200, "fpobs",
+     "light TF-SVGD v2, later observations up to 10 steps ahead, the actor reads the observation"),
+    ("mirror2", "light2", "trysvgdlight2_mirror2_tf-svgd", {}, {"policy_observation_input": True},
+     {"num_envs": 64, "minibatch_size": 2048, "total_steps": 1638400}, 200, "obs64",
+     "light TF-SVGD v2, the actor reads the observation, 64 environments"),
+]
+NAMES = {"light2": ("trysvgdlight2_{t}_tf-svgd-hk{v}", "trysvgdlight2-{t}-tf-svgd-hk{v}-v1", "trysvgdlight2_{t}_svgd-hk{v}"),
+         "gru": ("trysvgd_{t}_gru-hk{v}", "trysvgd-{t}-gru-hk{v}-v1", "trysvgd_{t}_gru-hk{v}"),
+         "pf_v3": ("trysvgd_{t}_pf_v3-hk{v}", "trysvgd-{t}-pf-v3-hk{v}-v1", "trysvgd_{t}_pf_v3-hk{v}")}
+JOB = """#!/bin/bash
+#PJM -L rscgrp=b-batch-mig
+#PJM -L gpu=1
+#PJM -L elapse=168:00:00
+#PJM -j
+#PJM -S
+
+# later-observation prediction follow-up / {task} / {text} / seed {seed} (experiment 37).
+# Experiment 36's settings (Gaussian policy with a learned state-independent width, bootstrap at the time limit,
+# learning rate 1e-3, belief rate 2.5e-4, KAN heads and trunks with grid 16) plus the arm's change.
+# {updates} PPO updates.
+# Segmented: resubmit this same file (or run_shard.sh on the math server) to resume from latest.pt.
+set -euo pipefail
+export SB_POMDP_CONFIG="config/{config}.json"
+export SB_POMDP_SHARD_INDEX={shard}
+export SB_POMDP_CAMPAIGN_ID="{campaign}"
+export SB_POMDP_SEGMENT_UPDATES={updates}
+exec bash jobs/genkai_production.sh
+"""
+
+
+def main() -> None:
+    (ROOT / "jobs" / "hikefp").mkdir(parents=True, exist_ok=True)
+    for task, arm, source, comparison, model_keys, ppo_keys, updates, variant, text in ARMS:
+        name, campaign, stem = (x.format(t=task, v=variant) for x in NAMES[arm])
+        cfg = json.loads((ROOT / "config" / f"{source}.json").read_text(encoding="utf-8"))
+        cfg["experiment"]["label"] = campaign[:-3]
+        cfg["comparison"].update({"continuous_policy_kind": "gaussian", **comparison})
+        cfg["ppo"].update({**BASE_PPO, **ppo_keys})
+        cfg["model"].update({**BASE_MODEL, **model_keys})
+        (ROOT / "config" / f"{name}.json").write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + LF, encoding="utf-8", newline=LF)
+        for seed in range(10, 15):
+            (ROOT / "jobs" / "hikefp" / f"{stem}_s{seed}.sh").write_text(
+                JOB.format(config=name, shard=seed - 9, campaign=campaign, updates=updates, seed=seed, task=task, text=text),
+                encoding="utf-8", newline=LF)
+    print(f"{len(ARMS)} configs, {5 * len(ARMS)} jobs")
+
+
+if __name__ == "__main__":
+    main()
