@@ -116,3 +116,19 @@ def test_score_model_trains_with_the_previous_reward(tmp_path: Path) -> None:
     (tmp_path / "score").mkdir()
     artifacts = SeedArtifacts(path=tmp_path / "score", task="masked_cartpole", seed=3)
     train_single(config, task="masked_cartpole", seed=3, artifacts=artifacts, verbose=False, evaluate_at_end=True)
+
+
+def test_normalized_observations_are_standardised_and_come_before_the_reward() -> None:
+    from sb_pomdp.envs import NormalizedObservationEnv, _fourier_statistics
+
+    plain = make_env("mountain_hike", HIKE, seed=0)
+    env = make_model_env("mountain_hike", HIKE, 0, {"input_normalize_observations": True, "input_previous_reward": True})
+    assert isinstance(env._environment, NormalizedObservationEnv) and env.observation_dim == plain.observation_dim + 1
+    mean, std, _, _ = _fourier_statistics("mountain_hike", HIKE)
+    first, _ = env.reset(seed=5)
+    raw, _ = plain.reset(seed=5)
+    assert np.allclose(first[:-1], (raw - mean) / std, atol=1e-5) and first[-1] == 0.0
+    assert not isinstance(make_model_env("mountain_hike", HIKE, 0, {}), NormalizedObservationEnv)
+    with pytest.raises(ConfigError):
+        load_config("config/local.json").with_overrides(
+            {"model.input_normalize_observations": True, "model.input_fourier_frequencies": [1]})

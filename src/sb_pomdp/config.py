@@ -254,6 +254,7 @@ _MODEL_KEYS = frozenset(
         "gaussian_log_std_init",
         "input_fourier_frequencies",
         "input_previous_reward",
+        "input_normalize_observations",
         "future_prediction_steps",
         "future_prediction_max_lead",
         "future_prediction_learning_rate",
@@ -265,6 +266,7 @@ _MODEL_KEYS = frozenset(
         "future_prediction_max_pairs",
         "future_prediction_normalize_observations",
         "future_prediction_loss",
+        "future_prediction_particle_head",
         "particle_clip",
         "score_clip",
         "energy_hidden",
@@ -477,6 +479,7 @@ _LEGACY_DEFAULTS: dict[str, dict[str, JSONValue]] = {
         # same procedure for every task) and extended by sin / cos (k pi z / 3) (sb_pomdp.envs).
         "input_fourier_frequencies": [],
         "input_previous_reward": False,
+        "input_normalize_observations": False,
         # Opt-in prediction of the later observations of the same episode (sb_pomdp.future_prediction);
         # 0 steps = off (nothing is built, no random numbers are drawn).
         "future_prediction_steps": 0,
@@ -490,6 +493,7 @@ _LEGACY_DEFAULTS: dict[str, dict[str, JSONValue]] = {
         "future_prediction_max_pairs": 0,
         "future_prediction_normalize_observations": True,
         "future_prediction_loss": "nll",
+        "future_prediction_particle_head": "per_particle",
         "policy_head_kind": "mlp",
         "alpha_pieces": 16,
         "alpha_temperature": 1.0,
@@ -1145,6 +1149,10 @@ def _validate_model(value: Any) -> Mapping[str, Any]:
     fourier = section["input_fourier_frequencies"]
     if not isinstance(fourier, list) or any(isinstance(k, bool) or not isinstance(k, int) or k <= 0 for k in fourier):
         raise ConfigError("model.input_fourier_frequencies must be a list of positive integers")
+    if not isinstance(section["input_normalize_observations"], bool):
+        raise ConfigError("model.input_normalize_observations must be boolean")
+    if section["input_normalize_observations"] and section["input_fourier_frequencies"]:
+        raise ConfigError("model.input_normalize_observations is redundant with model.input_fourier_frequencies")
     if not isinstance(section["input_previous_reward"], bool):
         raise ConfigError("model.input_previous_reward must be boolean")
     if section["gaussian_std_mode"] not in {"network", "parameter"}:
@@ -1158,6 +1166,8 @@ def _validate_model(value: Any) -> Mapping[str, Any]:
     _positive_integer_list(section["future_prediction_hidden"], "model.future_prediction_hidden")
     _integer(section["future_prediction_components"], "model.future_prediction_components")
     _positive_number(section["future_prediction_sigma_min"], "model.future_prediction_sigma_min")
+    if section["future_prediction_particle_head"] not in {"per_particle", "set_mixture"}:
+        raise ConfigError("model.future_prediction_particle_head must be per_particle or set_mixture")
     if section["future_prediction_loss"] not in {"nll", "mse"}:
         raise ConfigError("model.future_prediction_loss must be nll or mse")
     if section["future_prediction_replay"] not in {"stored", "tbptt_1", "full"}:

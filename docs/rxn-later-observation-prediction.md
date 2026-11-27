@@ -50,6 +50,16 @@ $$
 p_\phi(y \mid b_t, \alpha, k) = \sum_{c=1}^{C} \mathrm{softmax}(\pi)_c\ \mathcal{N}\!\big(y;\ m_c,\ \mathrm{diag}(s_c)^2\big).
 $$
 
+**Set** (`future_prediction_particle_head = "set_mixture"`, for particle beliefs). The particles are embedded one by one,
+averaged, and the average is read like a feature vector, so a particle belief gets the same weighted mixture as the GRU:
+
+$$
+ar e_t = \sum_{i=1}^{K} \omega^{(i)}\, \psi_\phiig(x^{(i)}_tig), \qquad
+(\pi_c, m_c, \ell_c)_{c=1}^{C} = g_\phi(ar e_t, lpha, e_k),
+$$
+
+with $\psi_\phi$ a two-layer network and the density as in the feature case.
+
 ## Loss
 
 Default (`future_prediction_loss = "nll"`):

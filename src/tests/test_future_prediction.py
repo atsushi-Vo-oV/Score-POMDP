@@ -478,3 +478,35 @@ def test_mse_loss_trains_and_differs_from_the_likelihood(tmp_path: Path) -> None
 def test_unknown_loss_is_rejected() -> None:
     with pytest.raises(ConfigError):
         load_config("config/local.json").with_overrides({"model.future_prediction_loss": "l1"})
+
+
+# ---------------------------------------------------------------------------- set-level head for particle beliefs
+
+
+def test_set_head_is_a_weighted_mixture_of_the_pooled_particles() -> None:
+    torch.manual_seed(0)
+    head = FuturePredictor(kind="set", input_dim=3, action_feature_dim=1, observation_dim=2, max_lead=2, hidden=(8,),
+                           components=4, sigma_min=0.02)
+    particles, actions, lead, target = torch.randn(5, 6, 3), torch.randn(5, 2), torch.tensor([1, 2, 1, 2, 1]), torch.randn(5, 2)
+    ll = head.log_likelihood(particles, actions, lead, target)
+    assert ll.shape == (5,) and torch.isfinite(ll).all()
+    shuffled = particles[:, torch.randperm(6)]
+    torch.testing.assert_close(head.log_likelihood(shuffled, actions, lead, target), ll, rtol=1e-5, atol=1e-5)
+    logw = torch.zeros(5, 6)
+    logw[:, 0] = 50.0                                                # all the weight on the first particle
+    only_first = head.log_likelihood(particles[:, :1], actions, lead, target)
+    torch.testing.assert_close(head.log_likelihood(particles, actions, lead, target, log_weights=logw), only_first,
+                               rtol=1e-4, atol=1e-4)
+    assert head.mean_prediction(particles, actions, lead).shape == (5, 2)
+
+
+def test_set_head_trains_a_score_belief(tmp_path: Path) -> None:
+    config = _score_config(tmp_path, **ON, **{"model.future_prediction_particle_head": "set_mixture"})
+    state = _model_state(_run_score(config, tmp_path, "set", max_updates=2))
+    assert state["future_prediction"]["updates_done"] == 2
+    assert any(k.startswith("embed.") for k in state["future_prediction"]["predictor"])
+
+
+def test_unknown_particle_head_is_rejected() -> None:
+    with pytest.raises(ConfigError):
+        load_config("config/local.json").with_overrides({"model.future_prediction_particle_head": "deep"})

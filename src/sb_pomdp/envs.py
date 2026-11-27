@@ -2122,6 +2122,30 @@ class FourierObservationEnv:
         return fourier_encode(self._environment.oracle_features(), self._oracle_mean, self._oracle_std, self._frequencies)
 
 
+class NormalizedObservationEnv:
+    """Wrap an environment so that its observations are standardised per channel, (o - mean) / std, with the same
+    random-action statistics as the Fourier features (32 episodes, fixed seed).  Everything else is unchanged."""
+
+    def __init__(self, environment: Any, name: str, config: Mapping[str, Any] | None) -> None:
+        self._environment = environment
+        self._obs_mean, self._obs_std, _, _ = _fourier_statistics(name, config)
+
+    def __getattr__(self, attribute: str) -> Any:
+        return getattr(self._environment, attribute)
+
+    def _scale(self, observation: Any) -> np.ndarray:
+        flat = np.asarray(observation, dtype=np.float64).reshape(-1)
+        return ((flat - self._obs_mean) / self._obs_std).astype(np.float32)
+
+    def reset(self, seed: int | None = None) -> tuple[np.ndarray, dict[str, Any]]:
+        observation, info = self._environment.reset(seed=seed)
+        return self._scale(observation), info
+
+    def step(self, action: Any) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
+        observation, reward, terminated, truncated, info = self._environment.step(action)
+        return self._scale(observation), reward, terminated, truncated, info
+
+
 _REWARD_STATS: dict[str, tuple[float, float]] = {}
 
 
@@ -2185,6 +2209,8 @@ def make_model_env(name: str, config: Mapping[str, Any] | None, seed: int | None
     frequencies = list(model_config.get("input_fourier_frequencies") or [])
     if frequencies:
         environment = FourierObservationEnv(environment, name, config, frequencies)
+    elif bool(model_config.get("input_normalize_observations", False)):
+        environment = NormalizedObservationEnv(environment, name, config)
     if bool(model_config.get("input_previous_reward", False)):
         environment = PreviousRewardEnv(environment, name, config)
     return environment

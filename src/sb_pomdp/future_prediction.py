@@ -59,6 +59,7 @@ class FuturePredictionSettings:
     max_pairs: int
     normalize: bool
     loss: str = "nll"
+    particle_head: str = "per_particle"
 
     @classmethod
     def from_model_config(cls, model_config: dict[str, Any]) -> FuturePredictionSettings | None:
@@ -79,6 +80,7 @@ class FuturePredictionSettings:
             max_pairs=int(model_config["future_prediction_max_pairs"]),
             normalize=bool(model_config["future_prediction_normalize_observations"]),
             loss=str(model_config.get("future_prediction_loss", "nll")),
+            particle_head=str(model_config.get("future_prediction_particle_head", "per_particle")),
         )
 
 
@@ -147,16 +149,22 @@ class FuturePredictor(nn.Module):
         sigma_min: float,
     ) -> None:
         super().__init__()
-        if kind not in {"particles", "features"}:
-            raise ValueError("kind must be particles or features")
+        if kind not in {"particles", "features", "set"}:
+            raise ValueError("kind must be particles, features or set")
         self.kind = kind
         self.observation_dim = observation_dim
         self.max_lead = max_lead
         self.action_feature_dim = action_feature_dim
-        self.components = components if kind == "features" else 1
+        self.components = components if kind != "particles" else 1
         self.sigma_min = sigma_min
         side = max_lead * action_feature_dim + max_lead
-        out = self.components * (1 + 2 * observation_dim) if kind == "features" else 2 * observation_dim
+        out = 2 * observation_dim if kind == "particles" else self.components * (1 + 2 * observation_dim)
+        # "set": the particles are embedded one by one and averaged (with the filter weights when there are any);
+        # the average is read like a feature vector, so a particle belief gets the same weighted mixture as the GRU.
+        self.embed: nn.Module | None = None
+        if kind == "set":
+            self.embed = nn.Sequential(nn.Linear(input_dim, hidden[0]), nn.SiLU(), nn.Linear(hidden[0], hidden[0]))
+            input_dim = hidden[0]
         widths = [input_dim + side, *hidden]
         layers: list[nn.Module] = []
         for fan_in, fan_out in pairwise(widths):
@@ -193,6 +201,7 @@ class FuturePredictor(nn.Module):
             if log_weights is None:
                 return torch.logsumexp(component, dim=1) - torch.log(torch.tensor(float(particles), device=component.device))
             return torch.logsumexp(component + torch.log_softmax(log_weights, dim=1), dim=1)
+        states = self._pooled(states, log_weights)
         batch = states.shape[0]
         out = self.network(torch.cat((states, side), dim=-1)).reshape(batch, self.components, 1 + 2 * self.observation_dim)
         logit, mean, log_std = out[..., 0], out[..., 1 : 1 + self.observation_dim], out[..., 1 + self.observation_dim :]
@@ -220,10 +229,21 @@ class FuturePredictor(nn.Module):
             if log_weights is None:
                 return mean.mean(dim=1)
             return (torch.softmax(log_weights, dim=1)[..., None] * mean).sum(dim=1)
+        states = self._pooled(states, log_weights)
         batch = states.shape[0]
         out = self.network(torch.cat((states, side), dim=-1)).reshape(batch, self.components, 1 + 2 * self.observation_dim)
         logit, mean = out[..., 0], out[..., 1 : 1 + self.observation_dim]
         return (torch.softmax(logit, dim=1)[..., None] * mean).sum(dim=1)
+
+    def _pooled(self, states: torch.Tensor, log_weights: torch.Tensor | None) -> torch.Tensor:
+        """``[B, K, D]`` particles -> ``[B, H]`` (kind "set"); feature vectors pass through unchanged."""
+
+        if self.embed is None:
+            return states
+        embedded = self.embed(states)
+        if log_weights is None:
+            return embedded.mean(dim=1)
+        return (torch.softmax(log_weights, dim=1)[..., None] * embedded).sum(dim=1)
 
 
 class FuturePrediction:
@@ -393,7 +413,7 @@ def score_future_prediction(
     return FuturePrediction(
         model,
         settings,
-        kind="particles",
+        kind="set" if settings.particle_head == "set_mixture" else "particles",
         input_dim=int(model.belief.state_dim),
         action_feature_dim=action_feature_dim,
         observation_dim=observation_dim,
@@ -449,7 +469,7 @@ def recurrent_future_prediction(
     return FuturePrediction(
         model,
         settings,
-        kind="particles" if filter_model else "features",
+        kind=("set" if settings.particle_head == "set_mixture" else "particles") if filter_model else "features",
         input_dim=int(model.particle_dim if filter_model else model.gru.hidden_size),
         action_feature_dim=action_feature_dim,
         observation_dim=observation_dim,
