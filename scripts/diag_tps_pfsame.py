@@ -1,6 +1,8 @@
 """tps: on the SAME histories a trained agent lived through, what does the exact filter know?  (CPU, diagnostic)
 
-    python scripts/diag_tps_pfsame.py SEED_DIR [SEED_DIR ...]
+    python scripts/diag_tps_pfsame.py SEED_DIR [SEED_DIR ...] [--stochastic]
+
+--stochastic plays the episodes with the stochastic policy (for runs whose policy is not trained, experiment 53).
 
 The tree's own evaluation plays 100 held-out episodes (environment seeds 2,000,000 + k, deterministic policy) and the
 actor's input is recorded at every step (as scripts/diag_tps_probe2.py).  The observations, actions and rewards of
@@ -28,6 +30,7 @@ try:
 except ImportError:
     make_model_env = None
 EPISODES, SEED, K, SIGMA_R = 100, 2_000_000, 4000, 0.2
+DETERMINISTIC = "--stochastic" not in sys.argv
 
 
 def fit(xtr, ytr, xte):
@@ -58,7 +61,7 @@ def play(seed_dir):
 
         model.control_features = control_features
         fn, kwargs = TB.evaluate_baseline, dict(method=method, task=task, environment_config=env_config, episodes=EPISODES,
-                                                 seed=SEED, device=device, deterministic=True, model_config=model_config)
+                                                 seed=SEED, device=device, deterministic=DETERMINISTIC, model_config=model_config)
         restore = lambda: None
     else:
         model = T.model_for_environment(probe, model_config, device)
@@ -74,7 +77,7 @@ def play(seed_dir):
 
         T._sample_belief = sample_belief
         fn, kwargs = T.evaluate, dict(task=task, environment_config=env_config, model_config=model_config, episodes=EPISODES,
-                                       seed=SEED, device=device, deterministic=True)
+                                       seed=SEED, device=device, deterministic=DETERMINISTIC)
 
         def restore():
             T._sample_belief = plain_sample
@@ -172,5 +175,5 @@ def run(seed_dir):
         print(f"   {name:24s} " + " | ".join(cells), flush=True)
 
 
-for d in sys.argv[1:]:
+for d in [a for a in sys.argv[1:] if not a.startswith("--")]:
     run(d)

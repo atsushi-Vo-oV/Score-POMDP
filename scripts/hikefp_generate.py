@@ -231,6 +231,18 @@ ARMS = [
      {**FP, "input_previous_reward": True, "policy_observation_input": True},
      {"num_envs": 64, "minibatch_size": 2048, "total_steps": 2457600}, 300, "fprobs64u3",
      "particle filter v3, later observations, the previous reward as an input, the actor reads the observation, 64 environments, 300 PPO updates"),
+    # experiment 53: belief-only learning on tps - the PPO learning rate is ~0 (1e-8), so the policy stays the random
+    # initial one and only the later-observation prediction trains the belief, for 300 updates (3x the usual budget)
+    ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {}, {**FP, "input_previous_reward": True},
+     {"learning_rate": 1e-8, "total_steps": 614400}, 300, "fprbo",
+     "light TF-SVGD v2, belief only (PPO rate 1e-8), later observations, the previous reward as an input"),
+    ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
+     {**FP, "input_previous_reward": True, "future_prediction_learning_rate": 0.001},
+     {"learning_rate": 1e-8, "total_steps": 614400}, 300, "fprbo3",
+     "light TF-SVGD v2, belief only (PPO rate 1e-8), later observations at rate 1e-3, the previous reward as an input"),
+    ("tps", "gru", "trysvgd_tps_base", {"methods": ["gru"]}, {**FP, "input_previous_reward": True},
+     {"learning_rate": 1e-8, "total_steps": 614400}, 300, "fprbo",
+     "GRU, belief only (PPO rate 1e-8), later observations, the previous reward as an input"),
 ]
 NAMES = {"light2": ("trysvgdlight2_{t}_tf-svgd-hk{v}", "trysvgdlight2-{t}-tf-svgd-hk{v}-v1", "trysvgdlight2_{t}_svgd-hk{v}"),
          "gru": ("trysvgd_{t}_gru-hk{v}", "trysvgd-{t}-gru-hk{v}-v1", "trysvgd_{t}_gru-hk{v}"),
