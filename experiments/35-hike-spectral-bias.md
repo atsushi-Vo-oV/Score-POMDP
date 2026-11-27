@@ -10,7 +10,7 @@
 - **課題と本数**: mirror2(200 更新)・tps(100 更新)× 4 モデル × 2 通り × seed 10–14 = 80 本。先に seed 10・11 の 32 本。
 - **設定とジョブ**: 生成 `scripts/hikeenc_generate.py`、`config/*-hikekan.json`・`*-hikeff.json`(16 個)、`jobs/hikeenc/*_s{10..14}.sh`、テスト `src/tests/test_input_fourier.py`。
 - **注意**: light v2 は実験 34 で学習率 1e-3 のとき mirror2 seed 11 が予測の事前学習中に非有限になった。KAN は計算が重い(試験台で MLP の約 3 倍の時間)。
-- **状態**: 2026-11-27、選択肢・設定・ジョブ・テストを準備。未投入(投入 OK 待ち)。
+- **状態**: 2026-11-27、選択肢・設定・ジョブ・テストを準備(コミット f3bb63b、木 v41)。本体の GRU でフーリエ特徴が mirror2 を大きく悪化させた(−311 / −331、MLP −150 / −135)ため、ユーザーの判断で **KAN(`hikekan`)の seed 10・11 の 16 本だけ**を同日 05:47 に投入(`run1102/launch_hk.py`、走行中の tagres / tagresn 系 13 本を後ろへ)。フーリエ特徴の 16 本(`hikeff`)は未投入。
 
 ## 結果の解説
 

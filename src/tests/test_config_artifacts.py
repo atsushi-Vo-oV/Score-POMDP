@@ -27,6 +27,7 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 # campaign's behaviour exactly.
 _LEGACY_PPO_DEFAULTS: dict[str, object] = {
     "critic_warmup_updates": 0,
+    "belief_learning_rate": None,
     "self_imitation": {
         "enabled": False, "buffer_size": 100_000, "batch_size": 512,
         "updates_per_ppo": 4, "policy_coef": 0.1, "value_coef": 0.01,

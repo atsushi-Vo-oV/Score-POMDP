@@ -13,7 +13,7 @@
 - **課題と本数**: mirror2(200 更新)・tps(100 更新)× 4 腕 × seed 10–14 = 40 本。先に seed 10・11 の 16 本。
 - **設定とジョブ**: 生成 `scripts/hikefix_generate.py`、`config/*-hikefix.json`(8 個)、`jobs/hikefix/*_s{10..14}.sh`、テスト `src/tests/test_gaussian_std_mode.py`。
 - **費用の見積もり**: 実験 33 と同じ程度(seed 1 本あたり約 12 GPU 時間、先の 16 本で約 24 GPU 時間)。
-- **状態**: 2026-11-27、選択肢・設定・ジョブ・テストを準備(コミット 28f6bd5、木 v40)。GPU で light 2 腕を 6 更新だけ動かし、学習率 1e-3 でも非有限にならないことを確認。同日ユーザーの投入 OK で seed 10・11 の 16 本を math の先頭に投入(走行中の tagres / tagresn 系 12 本を後ろへ、`run1102/launch_hf.py`)。
+- **状態**: 2026-11-27、選択肢・設定・ジョブ・テストを準備(コミット 28f6bd5、木 v40)。GPU で light 2 腕を 6 更新だけ動かし、学習率 1e-3 でも非有限にならないことを確認。同日ユーザーの投入 OK で seed 10・11 の 16 本を math の先頭に投入(走行中の tagres / tagresn 系 12 本を後ろへ、`run1102/launch_hf.py`)。light v2 の mirror2 seed 11 は予測の事前学習中(35 更新目)に非有限になって失敗。seed 10 は私の誤操作で 127 更新目に一度止め、latest.pt から再開した。
 
 ## 結果の解説
 

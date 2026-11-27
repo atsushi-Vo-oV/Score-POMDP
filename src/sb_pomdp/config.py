@@ -333,6 +333,7 @@ _PPO_KEYS = frozenset(
         "minibatch_size",
         "sequence_microbatch_size",
         "learning_rate",
+        "belief_learning_rate",
         "gamma",
         "gae_lambda",
         "clip_coef",
@@ -386,6 +387,9 @@ SELF_IMITATION_DEFAULTS: dict[str, JSONValue] = {
 _LEGACY_DEFAULTS: dict[str, dict[str, JSONValue]] = {
     "ppo": {
         "critic_warmup_updates": 0,
+        # Every run so far: one learning rate for the whole model.  A number: the score belief and
+        # its prediction head (parameters belief.* / prediction_predictor.*) learn at this rate instead.
+        "belief_learning_rate": None,
         "self_imitation": SELF_IMITATION_DEFAULTS,
         "bootstrap_on_truncation": False,
         "value_target_transform": "none",
@@ -1286,6 +1290,9 @@ def _validate_ppo(value: Any) -> Mapping[str, Any]:
         "sequence_microbatch_size",
     ):
         _integer(section[key], f"ppo.{key}")
+    belief_rate = section["belief_learning_rate"]
+    if belief_rate is not None and (isinstance(belief_rate, bool) or not isinstance(belief_rate, (int, float)) or not float(belief_rate) > 0.0):
+        raise ConfigError("ppo.belief_learning_rate must be null or a positive number")
     for key in ("learning_rate", "clip_coef", "value_coef", "max_grad_norm"):
         _positive_number(section[key], f"ppo.{key}")
     _positive_number(

@@ -775,6 +775,7 @@ def build_optimizer(
     """
 
     learning_rate = float(ppo_config["learning_rate"])
+    belief_rate = ppo_config.get("belief_learning_rate")
     multiplier = float(ppo_config.get("langevin_schedule_lr_multiplier", 1.0))
     if not multiplier > 0.0:
         raise ValueError("langevin_schedule_lr_multiplier must be positive")
@@ -782,6 +783,23 @@ def build_optimizer(
     if weight_decay < 0.0:
         raise ValueError("weight_decay must be non-negative")
     schedule_names = set(langevin_schedule_parameter_names(model))
+    if belief_rate is not None:
+        # Opt-in: the belief (score / transition networks) and its prediction head learn at their own rate;
+        # policy, value and encoders keep ppo.learning_rate.  The ULA schedules stay in their own group.
+        belief_prefixes = ("belief.", "prediction_predictor.")
+        trainable = [(n, p) for n, p in model.named_parameters() if p.requires_grad]
+        groups_b: list[dict[str, Any]] = [
+            {"params": [p for n, p in trainable if n not in schedule_names and not n.startswith(belief_prefixes)],
+             "weight_decay": weight_decay},
+            {"params": [p for n, p in trainable if n not in schedule_names and n.startswith(belief_prefixes)],
+             "lr": float(belief_rate), "weight_decay": weight_decay},
+        ]
+        schedule_parameters_b = [p for n, p in trainable if n in schedule_names]
+        if schedule_parameters_b:
+            groups_b.append({"params": schedule_parameters_b, "lr": learning_rate * multiplier, "weight_decay": 0.0})
+        groups_b = [g for g in groups_b if g["params"]]
+        optimizer_class_b = torch.optim.AdamW if weight_decay > 0.0 else torch.optim.Adam
+        return optimizer_class_b(groups_b, lr=learning_rate, eps=1e-5)
     if weight_decay == 0.0 and (multiplier == 1.0 or not schedule_names):
         return torch.optim.Adam((p for p in model.parameters() if p.requires_grad), lr=learning_rate, eps=1e-5)
     main_parameters = [
