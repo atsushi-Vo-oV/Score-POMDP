@@ -287,6 +287,18 @@ ARMS = [
           ("fprbxs4", {"particle_clip": 30.0, "future_prediction_steps": 384}, "384 prediction steps per update"),
           ("fprbxp8d16", {"particle_clip": 30.0, "transition_persistence_init": 8.0, "score_output_init_scale": 0.1,
                           "belief_latent_dim": 16, "energy_hidden": [32]}, "persistence 8, latent 16, score width 32"))],
+    # experiment 56: with PPO - the prediction rate 1e-3 and the particle safety rail (+-30) on each task's light arm
+    ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
+     {**FP, "input_previous_reward": True, "policy_observation_input": True, "future_prediction_learning_rate": 0.001,
+      "particle_clip": 30.0}, {}, 100, "fprobsl3c",
+     "light TF-SVGD v2, later observations at rate 1e-3, particles clipped at +-30, reward, observation to the actor"),
+    ("mirror2", "light2", "trysvgdlight2_mirror2_tf-svgd", {},
+     {**FP, "policy_observation_input": True, "future_prediction_learning_rate": 0.001, "particle_clip": 30.0}, {}, 200,
+     "fpobsl3c", "light TF-SVGD v2, later observations at rate 1e-3, particles clipped at +-30, observation to the actor"),
+    ("mirror2", "light2", "trysvgdlight2_mirror2_tf-svgd", {},
+     {**FP, "policy_observation_input": True, "future_prediction_loss": "mse", "future_prediction_learning_rate": 0.001,
+      "particle_clip": 30.0}, {}, 200, "fpobsml3c",
+     "light TF-SVGD v2, later observations by squared error at rate 1e-3, particles clipped at +-30, observation to the actor"),
 ]
 NAMES = {"light2": ("trysvgdlight2_{t}_tf-svgd-hk{v}", "trysvgdlight2-{t}-tf-svgd-hk{v}-v1", "trysvgdlight2_{t}_svgd-hk{v}"),
          "gru": ("trysvgd_{t}_gru-hk{v}", "trysvgd-{t}-gru-hk{v}-v1", "trysvgd_{t}_gru-hk{v}"),
