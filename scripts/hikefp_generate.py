@@ -41,6 +41,13 @@ ARMS = [
     ("tps", "pf_v3", "trysvgd_tps_pf_v3", {}, FP, {}, 100, "fp", "particle filter v3, later observations up to 10 steps ahead"),
     ("mirror2", "light2", "trysvgdlight2_mirror2_tf-svgd", {}, {**FP, "policy_observation_input": True}, {}, 200, "fpobs",
      "light TF-SVGD v2, later observations up to 10 steps ahead, the actor reads the observation"),
+    # experiment 38: the combinations that worked in experiment 37, for every model
+    ("tps", "gru", "trysvgd_tps_base", {"methods": ["gru"]}, FP, {"total_steps": 614400}, 300, "fpu3", "GRU, later observations, 300 PPO updates"),
+    ("tps", "pf_v3", "trysvgd_tps_pf_v3", {}, FP, {"total_steps": 614400}, 300, "fpu3", "particle filter v3, later observations, 300 PPO updates"),
+    ("mirror2", "gru", "trysvgd_mirror2_gru", {"methods": ["gru"]}, {**FP, "policy_observation_input": True}, {}, 200, "fpobs",
+     "GRU, later observations, the actor reads the observation"),
+    ("mirror2", "pf_v3", "trysvgd_mirror2_pf_v3", {}, {**FP, "policy_observation_input": True}, {}, 200, "fpobs",
+     "particle filter v3, later observations, the actor reads the observation"),
     ("mirror2", "light2", "trysvgdlight2_mirror2_tf-svgd", {}, {"policy_observation_input": True},
      {"num_envs": 64, "minibatch_size": 2048, "total_steps": 1638400}, 200, "obs64",
      "light TF-SVGD v2, the actor reads the observation, 64 environments"),

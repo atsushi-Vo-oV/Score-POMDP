@@ -43,7 +43,8 @@ tagr（鬼ごっこ、距離観測、1293）、tagre（楕円距離、環境 64�
 | 34 | mirror2 / tps で PPO の設定を直すと（正規分布型・時間切れの引き継ぎ・学習率 1e-3・状態によらない幅） | [34-hike-ppo-fixes.md](34-hike-ppo-fixes.md) | mirror2 / tps | 2026-11-27: 選択肢（`model.gaussian_std_mode`）・設定 8 個・ジョブ 40 本を準備し、同日 seed 10・11 の 16 本を投入（木 v40） |
 | 35 | 方策と価値の網の spectral bias を減らすと（KAN 格子 16 / 入力のフーリエ特徴、実験 34 の修正つき） | [35-hike-spectral-bias.md](35-hike-spectral-bias.md) | mirror2 / tps | 2026-11-27: 選択肢（`model.input_fourier_frequencies`）・設定 16 個・ジョブ 80 本を準備し、同日 KAN の seed 10・11 の 16 本を投入（木 v41）・完走。mirror2 は GRU / PF の半分が参照方策の水準、light は −315、tps は記憶なしの水準のまま。フーリエ特徴は未投入 |
 | 36 | light の信念に枠の情報が入らない問題: 方策に今の観測を渡す / 粒子の次元を増やすと | [36-light-frame-information.md](36-light-frame-information.md) | mirror2 / tps | 2026-11-27: 診断（light の信念は位置を持つが枠を捨てている）、選択肢（`ppo.belief_learning_rate`）・設定 10 個・ジョブ 50 本を準備（light v2 のみ、rxn 型の補助学習を含む 5 通り）し、同日 seed 10・11 の 20 本を投入（木 v42）・完走。tps は rxn 型で −280 → −252、mirror2 は方策に今の観測を渡した 1 本だけ −165（信念が枠を覚えた run） |
-| 37 | rxn 型の補助学習の続き（予測の先 30 / 更新 3 倍 / GRU・PF / mirror2 で方策に今の観測） | [37-hike-later-observation-followup.md](37-hike-later-observation-followup.md) | mirror2 / tps | 2026-11-27: 設定 6 個・ジョブ 30 本を準備 |
+| 37 | rxn 型の補助学習の続き（予測の先 30 / 更新 3 倍 / GRU・PF / mirror2 で方策に今の観測） | [37-hike-later-observation-followup.md](37-hike-later-observation-followup.md) | mirror2 / tps | 2026-11-27: 設定 6 個・ジョブ 30 本を準備し、同日 seed 10・11 の 12 本を投入（木 v43） |
+| 38 | 実験 37 で効いた組み合わせを全モデルに（tps は rxn 型 + 更新 3 倍、mirror2 は rxn 型 + 方策に今の観測） | [38-hike-rxn-all-models.md](38-hike-rxn-all-models.md) | mirror2 / tps | 2026-11-27: 設定 4 個を追加、11 本を準備 |
 | 10 | 楕円距離観測（能動的センシング）で信念は効くか | [10-tagre-elliptic.md](10-tagre-elliptic.md) | tagre | 2 seed 完走（FLOPs 未一致に注意） |
 | 11 | 画像観測（Minecraft）で動くか | [11-minecraft.md](11-minecraft.md) | MineRL | ほぼ完走 |
 | 12 | 現在観測を方策に直結すると差は埋まるか（leak 2 × 3） | [12-obs-leak.md](12-obs-leak.md) | tagr / mirror2 | seed 10〜11 完走、12〜14 待ち |
