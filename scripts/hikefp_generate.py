@@ -217,6 +217,15 @@ ARMS = [
     ("tps", "gru", "trysvgd_tps_base", {"methods": ["gru"]},
      {**FP, "input_previous_reward": True, "policy_observation_input": True}, {"gae_lambda": 0.8}, 100, "fprobsl8",
      "GRU, later observations, the previous reward as an input, the actor reads the observation, GAE lambda 0.8"),
+    # experiment 49, second round: still more updates / data for the tps GRU
+    ("tps", "gru", "trysvgd_tps_base", {"methods": ["gru"]},
+     {**FP, "input_previous_reward": True, "policy_observation_input": True},
+     {"num_envs": 64, "minibatch_size": 2048, "total_steps": 8192000}, 1000, "fprobs64u10",
+     "GRU, later observations, the previous reward as an input, the actor reads the observation, 64 environments, 1000 PPO updates"),
+    ("tps", "gru", "trysvgd_tps_base", {"methods": ["gru"]},
+     {**FP, "input_previous_reward": True, "policy_observation_input": True},
+     {"num_envs": 256, "minibatch_size": 8192, "total_steps": 9830400}, 300, "fprobs256u3",
+     "GRU, later observations, the previous reward as an input, the actor reads the observation, 256 environments, 300 PPO updates"),
 ]
 NAMES = {"light2": ("trysvgdlight2_{t}_tf-svgd-hk{v}", "trysvgdlight2-{t}-tf-svgd-hk{v}-v1", "trysvgdlight2_{t}_svgd-hk{v}"),
          "gru": ("trysvgd_{t}_gru-hk{v}", "trysvgd-{t}-gru-hk{v}-v1", "trysvgd_{t}_gru-hk{v}"),
