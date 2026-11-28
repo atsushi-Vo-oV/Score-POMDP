@@ -320,11 +320,17 @@ ARMS = [
     *[("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
        {**FP, "input_previous_reward": True, "future_prediction_learning_rate": 0.001, "particle_clip": 30.0,
         "future_prediction_replay": "full", **extra},
-       {"learning_rate": 1e-8}, updates, tag,
+       {"learning_rate": 1e-8, "total_steps": 2048 * updates}, updates, tag,
        f"light TF-SVGD v2, belief only (PPO rate 1e-8), prediction rate 1e-3, whole-history replay{text}")
       for tag, extra, updates, text in (
-          ("fprbzfull3", {}, 300, ", 300 updates"),
-          ("fprbzfullset", {"future_prediction_particle_head": "set_mixture"}, 100, ", set-level mixture head"))],
+          # fprbzfull3 was generated without total_steps, so it ran 100 updates (= fprbxfull); fprbzfull3b is the fix
+          ("fprbzfull3", {}, 100, ", 300 updates (ran 100: total_steps missing)"),
+          ("fprbzfull3b", {}, 300, ", 300 updates"),
+          ("fprbzfullset", {"future_prediction_particle_head": "set_mixture"}, 100, ", set-level mixture head"),
+          # the persistence initialisation keeps the previous cloud at the start (carry 0.84 / 0.999 at p = 4 / 16
+          # instead of 0.11, measured at initialisation), so the replayed gradient is not shrunk step by step; usual observation scale
+          ("fprbzfullp8", {"transition_persistence_init": 8.0}, 100, ", persistence 8"),
+          ("fprbzfullp16", {"transition_persistence_init": 16.0}, 100, ", persistence 16"))],
     # experiment 56: with PPO - the prediction rate 1e-3 and the particle safety rail (+-30) on each task's light arm
     ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
      {**FP, "input_previous_reward": True, "policy_observation_input": True, "future_prediction_learning_rate": 0.001,
