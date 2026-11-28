@@ -40,6 +40,9 @@ EPISODES, SEED, K_EXACT, SIGMA_R, DRAWS = 100, 2_000_000, 4000, 0.2, 64
 if "--episodes" in sys.argv:                                   # a quick check only (the split is then 70 % / 30 %)
     EPISODES = int(sys.argv[sys.argv.index("--episodes") + 1]); sys.argv.remove(str(EPISODES))
 DETERMINISTIC = "--stochastic" not in sys.argv
+DUMP = None                                                    # --dump DIR: per-step arrays for the lag analysis
+if "--dump" in sys.argv:
+    DUMP = Path(sys.argv[sys.argv.index("--dump") + 1]); sys.argv.remove(str(DUMP)); sys.argv.remove("--dump")
 
 
 def play(seed_dir):
@@ -215,6 +218,12 @@ def run(seed_dir):
     print(f"== {label}  ({method}, K {len(clouds[0])}, latent {D})  return {float(summary['mean_return']):.1f}  "
           f"map R2 on sure test steps {fit_r2:.2f}")
     latent_split = np.array([split_latent(c, w) for c, w in zip(clouds, weights)])
+    if DUMP is not None:
+        DUMP.mkdir(parents=True, exist_ok=True)
+        t_in = np.concatenate([np.arange((ep == e).sum()) for e in range(EPISODES)])
+        np.savez(DUMP / (label.replace("/", "_") + ".npz"), ep=ep, t=t_in, pos=pos, latent=latent_split,
+                 cloud_pos=np.stack([[(w * (m_[:, d] > 0)).sum() / w.sum() for d in range(2)] for m_, w in zip(mapped, weights)]),
+                 ret=float(summary["mean_return"]))
     rows = {"cloud": [], "exact": []}
     for name, lo, hi in (("sure", 0.0, 0.05), ("ambiguous", 0.2, 0.5)):
         stats = {"cloud": [], "exact": []}
