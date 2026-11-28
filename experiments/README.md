@@ -66,6 +66,7 @@ tagr（鬼ごっこ、距離観測、1293）、tagre（楕円距離、環境 64�
 | 57 | 信念への入力の標準化と、粒子の集合から混合を出す予測器（信念だけの学習、Neon の指摘） | [57-tps-belief-only-inputs-and-head.md](57-tps-belief-only-inputs-and-head.md) | tps | 2026-11-28: 選択肢 2 つ・設定 5 個・ジョブ 25 本を準備し、同日 seed 10 の 5 本を投入（木 v64） |
 | 58 | 集合型の予測器を、方策も学習する設定で（light v2） | [58-light-set-head-with-ppo.md](58-light-set-head-with-ppo.md) | mirror2 / tps | 2026-11-28: 結果(成績は変わらず) |
 | 59 | 更新式を変えずに記憶を学ばせる: 履歴全体の再生(light v2、信念だけ) | [59-light-memory-without-rule-change.md](59-light-memory-without-rule-change.md) | tps | 2026-11-28: 設定 2 個・ジョブ 10 本を準備 |
+| 60 | 直前の報酬の入力を全モデルで「あり / なし」比較(環境 64) | [60-reward-input-table.md](60-reward-input-table.md) | mirror2 / tps | 2026-11-29: 設定 5 個・ジョブ 25 本を準備 |
 | 10 | 楕円距離観測（能動的センシング）で信念は効くか | [10-tagre-elliptic.md](10-tagre-elliptic.md) | tagre | 2 seed 完走（FLOPs 未一致に注意） |
 | 11 | 画像観測（Minecraft）で動くか | [11-minecraft.md](11-minecraft.md) | MineRL | ほぼ完走 |
 | 12 | 現在観測を方策に直結すると差は埋まるか（leak 2 × 3） | [12-obs-leak.md](12-obs-leak.md) | tagr / mirror2 | seed 10〜11 完走、12〜14 待ち |
@@ -86,4 +87,3 @@ tagr（鬼ごっこ、距離観測、1293）、tagre（楕円距離、環境 64�
 - 投入は比較表と費用（slot 時間）を出して「投入 OK」をもらってから。各実験は **seed 2 本を先に**、残りは後ろに並べる。
 - 木は campaign ごとに凍結（`Belief-Score-Based-Model-vNN-日付`、sha256 一致、`.sb_overrides`）。対照腕は同じ木・同じ seed で走らせ直す。
 - 実験が完走したら、そのファイルの「結果の解説」に集計と解説のリンクを追記する。
-| 60 | 直前の報酬の入力を全モデルで「あり / なし」比較(環境 64) | [60-reward-input-table.md](60-reward-input-table.md) | mirror2 / tps | 2026-11-29: 設定 5 個・ジョブ 25 本を準備 |
