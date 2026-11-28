@@ -73,7 +73,24 @@ def play(seed_dir):
                                                  seed=SEED, device=device, deterministic=DETERMINISTIC, model_config=model_config)
         restore = lambda: None
     elif method in ("gru", "rnn"):
-        raise SystemExit(f"{seed_dir}: {method} has no particle cloud")
+        # no particle cloud: the recurrent state after each step is recorded as a one-particle "cloud" (for the
+        # sign readout of diag_multi_commit.py; the split statistics are then trivially 0)
+        from sb_pomdp import train_baselines as TB
+        model = TB._make_model(probe, method, model_config, config["comparison"], device)
+        model.load_state_dict(payload["model"], strict=True)
+        plain_step = model.step
+
+        def step(observation, hidden, episode_start):
+            features, next_hidden = plain_step(observation, hidden, episode_start)
+            h = next_hidden.detach()[:, 0].reshape(1, -1)
+            record.append((h.numpy().copy(), np.ones(1, dtype=np.float32),
+                           observation[0, : probe.observation_dim].detach().numpy().copy()))
+            return features, next_hidden
+
+        model.step = step
+        fn, kwargs = TB.evaluate_baseline, dict(method=method, task=task, environment_config=env_config, episodes=EPISODES,
+                                                 seed=SEED, device=device, deterministic=DETERMINISTIC, model_config=model_config)
+        restore = lambda: None
     else:
         model = T.model_for_environment(probe, model_config, device)
         model.load_state_dict(payload["model"])
@@ -151,6 +168,8 @@ def exact_filter(env_config, obs, actions, rewards, rng):
 
 def split_1d(v, w):
     """Weighted 2-means on a 1-D sample: (separation ratio, lighter group's mass)."""
+    if len(v) < 2:
+        return 0.0, 0.0
     order = np.argsort(v); v, w = v[order], w[order]
     best = (np.inf, 0, 0.0)
     cw, cwx, cwx2 = np.cumsum(w), np.cumsum(w * v), np.cumsum(w * v * v)
@@ -171,6 +190,8 @@ def split_1d(v, w):
 
 def split_latent(p, w, iters=20):
     """Weighted 2-means in the latent, started from the two particles farthest apart along the first principal axis."""
+    if len(p) < 2:
+        return 0.0, 0.0
     c = p - (w[:, None] * p).sum(0)
     axis = np.linalg.svd(c * np.sqrt(w)[:, None], full_matrices=False)[2][0] if p.shape[1] > 1 else np.ones(1)
     proj = c @ axis
@@ -223,7 +244,8 @@ def run(seed_dir):
         t_in = np.concatenate([np.arange((ep == e).sum()) for e in range(EPISODES)])
         np.savez(DUMP / (label.replace("/", "_") + ".npz"), ep=ep, t=t_in, pos=pos, latent=latent_split,
                  cloud_pos=np.stack([[(w * (m_[:, d] > 0)).sum() / w.sum() for d in range(2)] for m_, w in zip(mapped, weights)]),
-                 ret=float(summary["mean_return"]))
+                 ret=float(summary["mean_return"]), states=states, obs=inp.astype(np.float32),
+                 clouds=np.stack(clouds).astype(np.float32), weights=np.stack(weights).astype(np.float32))
     rows = {"cloud": [], "exact": []}
     for name, lo, hi in (("sure", 0.0, 0.05), ("ambiguous", 0.2, 0.5)):
         stats = {"cloud": [], "exact": []}
