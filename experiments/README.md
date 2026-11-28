@@ -64,7 +64,8 @@ tagr（鬼ごっこ、距離観測、1293）、tagre（楕円距離、環境 64�
 | 55 | 信念だけの学習の掃引（tps、補助学習の学習率 1e-3 のまわり: 安全弁・漏れない初期値・全履歴・潜在次元・幅・二乗誤差・段数） | [55-tps-belief-only-sweep.md](55-tps-belief-only-sweep.md) | tps | 2026-11-28: 設定 12 個・ジョブ 60 本を準備し、同日 seed 10 の 12 本を投入（木 v61） |
 | 56 | 補助学習の学習率 1e-3 + 粒子の安全弁（方策も学習する設定、light v2） | [56-light-prediction-rate-with-ppo.md](56-light-prediction-rate-with-ppo.md) | mirror2 / tps | 2026-11-28: 設定 3 個・ジョブ 15 本を準備し、同日 6 本を投入（木 v62） |
 | 57 | 信念への入力の標準化と、粒子の集合から混合を出す予測器（信念だけの学習、Neon の指摘） | [57-tps-belief-only-inputs-and-head.md](57-tps-belief-only-inputs-and-head.md) | tps | 2026-11-28: 選択肢 2 つ・設定 5 個・ジョブ 25 本を準備し、同日 seed 10 の 5 本を投入（木 v64） |
-| 58 | 集合型の予測器を、方策も学習する設定で（light v2） | [58-light-set-head-with-ppo.md](58-light-set-head-with-ppo.md) | mirror2 / tps | 2026-11-28: 設定 3 個・ジョブ 15 本を準備 |
+| 58 | 集合型の予測器を、方策も学習する設定で（light v2） | [58-light-set-head-with-ppo.md](58-light-set-head-with-ppo.md) | mirror2 / tps | 2026-11-28: 結果(成績は変わらず) |
+| 59 | 更新式を変えずに記憶を学ばせる: 履歴全体の再生(light v2、信念だけ) | [59-light-memory-without-rule-change.md](59-light-memory-without-rule-change.md) | tps | 2026-11-28: 設定 2 個・ジョブ 10 本を準備 |
 | 10 | 楕円距離観測（能動的センシング）で信念は効くか | [10-tagre-elliptic.md](10-tagre-elliptic.md) | tagre | 2 seed 完走（FLOPs 未一致に注意） |
 | 11 | 画像観測（Minecraft）で動くか | [11-minecraft.md](11-minecraft.md) | MineRL | ほぼ完走 |
 | 12 | 現在観測を方策に直結すると差は埋まるか（leak 2 × 3） | [12-obs-leak.md](12-obs-leak.md) | tagr / mirror2 | seed 10〜11 完走、12〜14 待ち |

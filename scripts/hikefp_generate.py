@@ -315,6 +315,16 @@ ARMS = [
                              "langevin_step_size_learnable": False, "transition_persistence_init": 4.0,
                              "score_output_init_scale": 0.1, "belief_latent_dim": 4, "energy_hidden": [32]},
            "the same with latent 4 and score width 32 (free hidden units)"))],
+    # experiment 59 (belief only, the SVGD update rule unchanged): the later-observation loss back-propagated through
+    # the whole replayed history - for longer (300 updates) and with the set-level mixture head
+    *[("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
+       {**FP, "input_previous_reward": True, "future_prediction_learning_rate": 0.001, "particle_clip": 30.0,
+        "future_prediction_replay": "full", **extra},
+       {"learning_rate": 1e-8}, updates, tag,
+       f"light TF-SVGD v2, belief only (PPO rate 1e-8), prediction rate 1e-3, whole-history replay{text}")
+      for tag, extra, updates, text in (
+          ("fprbzfull3", {}, 300, ", 300 updates"),
+          ("fprbzfullset", {"future_prediction_particle_head": "set_mixture"}, 100, ", set-level mixture head"))],
     # experiment 56: with PPO - the prediction rate 1e-3 and the particle safety rail (+-30) on each task's light arm
     ("tps", "light2", "trysvgdlight2_tps_tf-svgd", {},
      {**FP, "input_previous_reward": True, "policy_observation_input": True, "future_prediction_learning_rate": 0.001,
