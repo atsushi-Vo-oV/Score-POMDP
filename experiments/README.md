@@ -65,8 +65,8 @@ tagr（鬼ごっこ、距離観測、1293）、tagre（楕円距離、環境 64�
 | 56 | 補助学習の学習率 1e-3 + 粒子の安全弁（方策も学習する設定、light v2） | [56-light-prediction-rate-with-ppo.md](56-light-prediction-rate-with-ppo.md) | mirror2 / tps | 2026-11-28: 設定 3 個・ジョブ 15 本を準備し、同日 6 本を投入（木 v62） |
 | 57 | 信念への入力の標準化と、粒子の集合から混合を出す予測器（信念だけの学習、Neon の指摘） | [57-tps-belief-only-inputs-and-head.md](57-tps-belief-only-inputs-and-head.md) | tps | 2026-11-28: 選択肢 2 つ・設定 5 個・ジョブ 25 本を準備し、同日 seed 10 の 5 本を投入（木 v64） |
 | 58 | 集合型の予測器を、方策も学習する設定で（light v2） | [58-light-set-head-with-ppo.md](58-light-set-head-with-ppo.md) | mirror2 / tps | 2026-11-28: 結果(成績は変わらず) |
-| 59 | 更新式を変えずに記憶を学ばせる: 履歴全体の再生(light v2、信念だけ) | [59-light-memory-without-rule-change.md](59-light-memory-without-rule-change.md) | tps | 2026-11-28: 設定 2 個・ジョブ 10 本を準備 |
-| 60 | 直前の報酬の入力を全モデルで「あり / なし」比較(環境 64) | [60-reward-input-table.md](60-reward-input-table.md) | mirror2 / tps | 2026-11-29: 設定 5 個・ジョブ 25 本を準備 |
+| 59 | 更新式を変えずに記憶を学ばせる: 履歴全体の再生(light v2、信念だけ) | [59-light-memory-without-rule-change.md](59-light-memory-without-rule-change.md) | tps | 2026-11-30: 結果(第 1・2 弾とも記憶なし、履歴全体の再生は成績を約 100 下げる) |
+| 60 | 直前の報酬の入力を全モデルで「あり / なし」比較(環境 64) | [60-reward-input-table.md](60-reward-input-table.md) | mirror2 / tps | 2026-11-30: seed 10・11 の結果(tps の差は主に報酬の利用、GRU +70 > PF +33 > light +17)、seed 12〜14 は待ち |
 | 61 | 粒子の信念が厳密な事後分布の 2 峰を表しているか(診断、light v2 / PF v3) | [61-multimodality-probe.md](61-multimodality-probe.md) | mirror2 / tps | 2026-11-29: 結果(どちらも事後分布に沿った多峰なし) |
 | 10 | 楕円距離観測（能動的センシング）で信念は効くか | [10-tagre-elliptic.md](10-tagre-elliptic.md) | tagre | 2 seed 完走（FLOPs 未一致に注意） |
 | 11 | 画像観測（Minecraft）で動くか | [11-minecraft.md](11-minecraft.md) | MineRL | ほぼ完走 |
