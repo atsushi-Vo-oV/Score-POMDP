@@ -1057,7 +1057,15 @@ def update_ppo(
                     total_loss = total_loss + float(
                         model.reward_prediction_coef
                     ) * reward_prediction_loss(model, particles, rollout, environment_indices)
-                (total_loss * microbatch_weight).backward()
+                weighted_loss = total_loss * microbatch_weight
+                # The weighted-ML objective is already this microbatch's share of the minibatch
+                # objective (a sum over its environments with population-normalised weights), so it
+                # must not be scaled by the microbatch weight again: the microbatches then add up to
+                # the unsplit objective whatever ppo.sequence_microbatch_size is.
+                policy_weight = 1.0 if algorithm == "p3o_wml" else microbatch_weight
+                if policy_weight != microbatch_weight:
+                    weighted_loss = weighted_loss + (policy_weight - microbatch_weight) * policy_loss
+                weighted_loss.backward()
 
                 microbatch_values = {
                     "policy_loss": policy_loss,
@@ -1067,7 +1075,8 @@ def update_ppo(
                     "clip_fraction": clip_fraction,
                 }
                 for name, value in microbatch_values.items():
-                    minibatch_metrics[name] += float(value.detach().cpu()) * microbatch_weight
+                    weight = policy_weight if name == "policy_loss" else microbatch_weight
+                    minibatch_metrics[name] += float(value.detach().cpu()) * weight
 
                 # Do not retain the last microbatch graph while constructing
                 # the next one; backward has already accumulated its gradients.
@@ -1083,6 +1092,7 @@ def update_ppo(
                     returns,
                     value_loss,
                     total_loss,
+                    weighted_loss,
                     microbatch_values,
                 )
 

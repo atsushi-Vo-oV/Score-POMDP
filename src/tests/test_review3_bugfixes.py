@@ -455,3 +455,75 @@ def test_baseline_trainer_applies_the_belief_rate_and_resumes_older_checkpoints(
     assert resumed["optimizer"]["param_groups"][0]["lr"] == 0.001
     for name, tensor in legacy_whole["model"].items():
         torch.testing.assert_close(tensor, resumed["model"][name], rtol=0, atol=0)
+
+
+# --- P3O weighted ML: the policy term shrank with ppo.sequence_microbatch_size (Astra, Neon) --------------
+
+
+def _wml_rollout(model, model_config, environment, steps=4, environments=4,
+                 weights=(0.5, 0.25, 0.15, 0.10)):
+    from sb_pomdp.buffer import BeliefReplayPrefix, RolloutBatch
+
+    generator = torch.Generator().manual_seed(42)
+    observation_dim = environment.observation_dim
+    action_dim = environment.action_spec.feature_dim
+    particles = int(model.belief.num_particles)
+    state_dim = int(model.belief.state_dim)
+    chain = int(model_config["langevin_steps"])
+    initial = torch.zeros(steps, environments, dtype=torch.bool)
+    initial[0] = True
+    empty = BeliefReplayPrefix(
+        observations=torch.zeros(0, observation_dim), previous_actions=torch.zeros(0, action_dim),
+        initial=torch.zeros(0, dtype=torch.bool), ula_initial_noise=torch.zeros(0, particles, state_dim),
+        ula_step_noises=torch.zeros(0, chain, particles, state_dim),
+    )
+
+    def normal(*shape):
+        return torch.randn(*shape, generator=generator)
+
+    return RolloutBatch(
+        observations=normal(steps, environments, observation_dim),
+        previous_particles=normal(steps, environments, particles, state_dim),
+        previous_actions=normal(steps, environments, action_dim),
+        initial=initial,
+        particles=normal(steps, environments, particles, state_dim),
+        ula_initial_noise=normal(steps, environments, particles, state_dim),
+        ula_step_noises=normal(steps, environments, chain, particles, state_dim),
+        actions=torch.tanh(normal(steps, environments, action_dim)),
+        old_log_prob=normal(steps, environments),
+        old_values=normal(steps, environments),
+        rewards=normal(steps, environments),
+        dones=torch.zeros(steps, environments, dtype=torch.bool),
+        advantages=normal(steps, environments),
+        returns=normal(steps, environments),
+        diffusion_chains=None,
+        pre_tanh_actions=normal(steps, environments, action_dim),
+        belief_prefixes=(empty,) * environments,
+        wml_weights=torch.tensor(weights),
+    )
+
+
+@pytest.mark.parametrize("minibatch_environments", [4, 2])
+def test_p3o_wml_update_does_not_depend_on_the_microbatch_split(minibatch_environments):
+    from sb_pomdp.ppo import update_ppo
+
+    model, model_config, environment = _small_light_v2({"model.continuous_policy_kind": "gaussian"})
+    rollout = _wml_rollout(model, model_config, environment)
+    steps = rollout.rollout_shape[0]
+    ppo = {"algorithm": "p3o_wml", "epochs": 1, "minibatch_size": steps * minibatch_environments,
+           "clip_coef": 0.2, "value_coef": 0.5, "entropy_coef": 0.01, "max_grad_norm": 100.0,
+           "normalize_advantage": True, "value_target_transform": "none"}
+    results = []
+    for microbatch_environments in (minibatch_environments, 1):
+        copy_ = copy.deepcopy(model)
+        optimizer = torch.optim.Adam(copy_.parameters(), lr=1e-3, eps=1e-5)
+        metrics = update_ppo(copy_, optimizer, rollout, dict(model_config),
+                             dict(ppo, sequence_microbatch_size=steps * microbatch_environments),
+                             generator=torch.Generator().manual_seed(9))
+        results.append((metrics, copy_))
+    (whole, whole_model), (split, split_model) = results
+    assert split.policy_loss == pytest.approx(whole.policy_loss, rel=1e-5, abs=1e-6)
+    assert split.value_loss == pytest.approx(whole.value_loss, rel=1e-5, abs=1e-6)
+    assert split.gradient_norm == pytest.approx(whole.gradient_norm, rel=1e-5, abs=1e-6)
+    for left, right in zip(whole_model.parameters(), split_model.parameters()):
+        torch.testing.assert_close(left, right, rtol=1e-5, atol=1e-6)
