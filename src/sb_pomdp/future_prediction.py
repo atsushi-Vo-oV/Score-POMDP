@@ -38,7 +38,11 @@ from .ppo import replay_belief_sequence
 
 FUTURE_PREDICTION_REPLAYS = ("stored", "tbptt_1", "full")
 # Attributes of the recurrent baselines that belong to the readout (trained by PPO), not to the belief.
-_RECURRENT_READOUT_PREFIXES = ("heads.", "condition_projection.", "prediction_predictor.", "mgf_vectors")
+# "feature_net." is the deterministic particle filter's read-out (particles -> pooled features): the
+# auxiliary loss reads the particles directly and never reaches it.
+_RECURRENT_READOUT_PREFIXES = (
+    "heads.", "condition_projection.", "prediction_predictor.", "mgf_vectors", "feature_net."
+)
 _LOG_STD_MIN = -4.0
 _LOG_STD_MAX = 3.0
 _GRADIENT_CLIP = 10.0

@@ -87,3 +87,54 @@ def test_score_model_freeze_modules_survive_the_ppo_phase_freeze():
     future.freeze_belief(False)
     assert not any(p.requires_grad for p in model.belief.initial_energy.parameters())
     assert all(p.requires_grad for p in model.belief.observation_energy.parameters())
+
+
+# --- the deterministic particle filter's read-out (feature_net) was frozen as belief (Astra, Neon, Fable) --
+
+
+def _deterministic_pf():
+    from sb_pomdp.baselines import ParticleFilterActorCritic
+
+    torch.manual_seed(0)
+    return ParticleFilterActorCritic(
+        3, action_kind="continuous", num_particles=3, particle_dim=2, hidden_dims=[4],
+        policy_condition_dim=4, head_hidden_dims=[4], action_low=[-1.0], action_high=[1.0],
+        variant="deterministic",
+    )
+
+
+def test_deterministic_pf_readout_is_not_a_belief_parameter():
+    from sb_pomdp.future_prediction import recurrent_belief_parameters
+
+    model = _deterministic_pf()
+    chosen = {id(p) for p in recurrent_belief_parameters(model)}
+    names = {name: id(p) in chosen for name, p in model.named_parameters()}
+    assert any(flag for name, flag in names.items() if name.startswith("transition_net."))
+    assert any(name.startswith("feature_net.") for name in names)
+    assert not any(flag for name, flag in names.items() if name.startswith("feature_net."))
+
+
+def test_deterministic_pf_readout_trains_while_ppo_freezes_the_belief():
+    from sb_pomdp.future_prediction import recurrent_future_prediction
+
+    model = _deterministic_pf()
+    settings = load_config("config/local.json").with_overrides({
+        "model.future_prediction_steps": 1, "model.future_prediction_max_lead": 2,
+        "model.future_prediction_hidden": [4], "model.future_prediction_components": 2,
+    })["model"]
+    future = recurrent_future_prediction(
+        model, settings, action_feature_dim=1, observation_dim=2, seed=1, device=torch.device("cpu")
+    )
+    optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
+    future.freeze_belief(True)
+    before = {name: p.detach().clone() for name, p in model.named_parameters()}
+    output, _ = model.encode_sequence(
+        torch.randn(2, 1, 3), model.initial_hidden(1), torch.tensor([[True], [False]])
+    )
+    output.square().sum().backward()
+    optimizer.step()
+    after = dict(model.named_parameters())
+    assert any(not torch.equal(v, after[n]) for n, v in before.items() if n.startswith("feature_net."))
+    assert all(torch.equal(v, after[n]) for n, v in before.items() if n.startswith("transition_net."))
+    future.freeze_belief(False)
+    assert all(p.requires_grad for p in model.parameters())
