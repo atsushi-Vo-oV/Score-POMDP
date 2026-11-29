@@ -1133,8 +1133,13 @@ class ParticleFilterActorCritic(nn.Module):
         proposal = self.soft_alpha * weights + (1.0 - self.soft_alpha) / self.num_particles
         cumulative = proposal.cumsum(dim=-1)
         cumulative = cumulative / cumulative[..., -1:].clamp_min(1e-12)
+        # The draws are clamped into (0, 1): torch.rand can return exactly 0, and searchsorted
+        # (first cumulative >= u) would then pick a leading bin of zero proposal mass, giving
+        # w_a / q_a = 0 / 0.  That needs soft_alpha = 1 (every bin has mass >= (1 - alpha) / K
+        # otherwise, and a draw of 0 still selects bin 0), and no positive normal draw is moved.
         ancestors = torch.searchsorted(
-            cumulative.detach(), uniforms.clamp(max=1.0 - 1e-6).contiguous()
+            cumulative.detach(),
+            uniforms.clamp(min=torch.finfo(uniforms.dtype).tiny, max=1.0 - 1e-6).contiguous(),
         ).clamp(max=self.num_particles - 1)
         resampled = torch.gather(
             new_particles, 1, ancestors.unsqueeze(-1).expand(-1, -1, self.particle_dim)

@@ -310,3 +310,61 @@ def test_score_encoder_reports_missing_or_misshapen_scores(kind):
     for use_scores in (False, True):
         with pytest.raises(ValueError, match="scores must have shape"):
             _encoder(kind, use_scores)(torch.randn(3, 4, 2), torch.randn(3, 4, 1))
+
+
+# --- DPFRL with soft_alpha = 1 produced 0 / 0 for a uniform draw of exactly 0 (Astra, Neon) ---------------
+
+
+def _dpfrl(alpha):
+    from sb_pomdp.baselines import ParticleFilterActorCritic
+
+    torch.manual_seed(0)
+    return ParticleFilterActorCritic(
+        3, action_kind="continuous", num_particles=6, particle_dim=4, hidden_dims=[8, 8], soft_alpha=alpha,
+        policy_condition_dim=8, head_hidden_dims=[8], continuous_policy_kind="gaussian",
+        action_low=[-1.0], action_high=[1.0], variant="dpfrl", mgf_features=4,
+    )
+
+
+@pytest.mark.parametrize("alpha", [1.0, 0.9])
+def test_zero_uniform_does_not_select_a_zero_mass_ancestor(alpha):
+    model = _dpfrl(alpha)
+    # the leading weights underflow to exactly 0; the noise part of the input (normals, uniforms) is 0
+    model.particle_observation_compatibility = lambda p, e: p.new_zeros(p.shape[:2])
+    particles = torch.randn(1, 6, 4)
+    log_weights = torch.tensor([[-1000.0, -1000.0, 0.0, -1000.0, -1000.0, -1000.0]])
+    condition, resampled, updated = model._filter_step(
+        torch.zeros(1, model.observation_dim), particles, log_weights, torch.tensor([False])
+    )
+    assert torch.isfinite(condition).all() and torch.isfinite(resampled).all()
+    assert torch.isfinite(updated).all()
+    torch.testing.assert_close(updated.exp(), torch.full((1, 6), 1.0 / 6))
+    condition.square().sum().backward()
+    assert all(torch.isfinite(p.grad).all() for p in model.parameters() if p.grad is not None)
+
+
+def test_dpfrl_resampling_is_unchanged_for_positive_draws_and_soft_alpha_below_one():
+    """PF v3 (soft_alpha = 0.9): the ancestors equal the plain searchsorted of the unclamped draws."""
+
+    model = _dpfrl(0.9)
+    torch.manual_seed(3)
+    batch = 32
+    noise = torch.cat([model.draw_noise(batch) for _ in range(4)])
+    noise[:3, -6:] = 0.0  # include exact zeros
+    inputs = torch.cat((torch.randn(noise.shape[0], 3), noise), dim=-1)
+    particles = torch.randn(noise.shape[0], 6, 4)
+    log_weights = torch.log_softmax(torch.randn(noise.shape[0], 6) * 3.0, dim=-1)
+    captured = {}
+    original = torch.searchsorted
+
+    def spy(sorted_sequence, values, **kwargs):
+        captured["ancestors"] = original(sorted_sequence, values, **kwargs)
+        captured["reference"] = original(sorted_sequence, noise[:, -6:].clamp(max=1.0 - 1e-6).contiguous())
+        return captured["ancestors"]
+
+    torch.searchsorted = spy
+    try:
+        model._filter_step(inputs, particles, log_weights, torch.zeros(noise.shape[0], dtype=torch.bool))
+    finally:
+        torch.searchsorted = original
+    assert torch.equal(captured["ancestors"], captured["reference"])
