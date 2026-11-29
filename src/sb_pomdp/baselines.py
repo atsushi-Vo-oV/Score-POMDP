@@ -713,8 +713,9 @@ class GRUActorCritic(nn.Module):
         for time_index in range(observations.shape[0]):
             if temporal_gradient_mode == "tbptt_1":
                 hidden = hidden.detach()
-            continuation = (~episode_starts[time_index].bool()).to(hidden.dtype)
-            hidden = hidden * continuation.view(1, -1, 1)
+            # torch.where, not hidden * (1 - start): 0 * NaN / inf stays NaN and would survive the reset.
+            reset = episode_starts[time_index].bool().view(1, -1, 1)
+            hidden = torch.where(reset, torch.zeros_like(hidden), hidden)
             output, hidden = self.gru(encoded[time_index : time_index + 1], hidden)
             raw_outputs.append(output[0])
             outputs.append(self.condition_projection(output[0]))

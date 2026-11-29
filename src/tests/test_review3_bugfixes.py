@@ -246,3 +246,32 @@ def test_td3_observation_features_reach_training_and_evaluation(tmp_path, monkey
     assert np.isfinite(result["evaluation_return_mean"])
     assert len(seen) >= 12  # four collection steps and two four-step evaluations, plus replay
     assert any(bool((row[..., -1] != 0).any()) for row in seen)  # the previous reward reaches the model
+
+
+# --- a GRU / RNN episode start kept a NaN / inf hidden state (Astra, Neon) --------------------------------
+
+
+@pytest.mark.parametrize("cell", ["gru", "rnn"])
+@pytest.mark.parametrize("mode", ["full", "tbptt_1"])
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -float("inf")])
+def test_episode_reset_discards_nonfinite_hidden(cell, mode, bad):
+    from sb_pomdp.baselines import GRUActorCritic
+
+    torch.manual_seed(0)
+    model = GRUActorCritic(3, action_kind="continuous", hidden_dims=[4], recurrent_hidden_dim=3,
+                           recurrent_layers=2, recurrent_cell=cell, action_low=[-1.0], action_high=[1.0])
+    clean = torch.randn(2, 2, 3)
+    clean[:, 0] = 0.0
+    dirty = clean.clone()
+    dirty[:, 0] = bad
+    dirty.requires_grad_(True)
+    observations = torch.randn(3, 2, 3)
+    starts = torch.tensor([[True, False], [False, False], [False, False]])
+    reference = model.encode_sequence(observations, clean, starts, temporal_gradient_mode=mode)
+    actual = model.encode_sequence(observations, dirty, starts, temporal_gradient_mode=mode)
+    for result, expected in zip(actual, reference):
+        torch.testing.assert_close(result, expected, rtol=0, atol=0)
+    actual[0].square().sum().backward()
+    assert all(p.grad is None or torch.isfinite(p.grad).all() for p in model.parameters())
+    if mode == "full":
+        assert torch.equal(dirty.grad[:, 0], torch.zeros_like(dirty.grad[:, 0]))
