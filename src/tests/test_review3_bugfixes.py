@@ -199,3 +199,50 @@ def test_optional_numeric_settings_keep_rejecting_bad_values(key, bad):
         load_config("config/local.json").with_overrides({key: bad})
     load_config("config/local.json").with_overrides({"ppo.belief_learning_rate": None,
                                                      "model.initial_score_prior": 0.0})
+
+
+# --- TD3 trained and evaluated without the model's input encodings (Astra) --------------------------------
+
+
+@pytest.mark.parametrize("features", [
+    {"model.input_normalize_observations": True},
+    {"model.input_fourier_frequencies": [1]},
+])
+def test_td3_observation_features_reach_training_and_evaluation(tmp_path, monkeypatch, features):
+    import numpy as np
+
+    from sb_pomdp import td3
+    from sb_pomdp.artifacts import SeedArtifacts
+
+    config = load_config("config/trysvgdtd3_tps_base.json").with_overrides({
+        "experiment.device": "cpu", "experiment.eval_episodes": 1,
+        "experiment.eval_interval_updates": 1,
+        "environment.tasks.mountain_hike.horizon": 4,
+        "model.input_previous_reward": True,
+        "model.prediction_pretrain_steps": 0, "model.prediction_interval_updates": 0,
+        "model.prediction_phase_updates": 0,
+        "ppo.num_envs": 1, "ppo.rollout_steps": 4, "ppo.total_steps": 4,
+        "ppo.minibatch_size": 4, "ppo.sequence_microbatch_size": 4,
+        "ppo.td3_gradient_steps": 1, "ppo.td3_batch_sequences": 1,
+        "ppo.td3_sequence_length": 2,
+        "comparison.gru_hidden_dim": 4, "comparison.gru_encoder_hidden": [4],
+        **features,
+    })
+    expected = make_model_env("mountain_hike", config.environment_for_task("mountain_hike"),
+                              0, config["model"]).observation_dim
+    seen = []
+    original = td3.BeliefAdapter.step
+
+    def record(self, state, observation, previous_action, initial, seeds, **kwargs):
+        assert observation.shape[-1] == expected
+        seen.append(observation.detach().clone())
+        return original(self, state, observation, previous_action, initial, seeds, **kwargs)
+
+    monkeypatch.setattr(td3.BeliefAdapter, "step", record)
+    artifacts = SeedArtifacts(path=tmp_path, task="mountain_hike", seed=10, method="gru")
+    result = td3.train_td3_single(config, method="gru", task="mountain_hike", seed=10,
+                                  artifacts=artifacts, result_dir=str(tmp_path), verbose=False)
+    assert result["status"] == "completed"
+    assert np.isfinite(result["evaluation_return_mean"])
+    assert len(seen) >= 12  # four collection steps and two four-step evaluations, plus replay
+    assert any(bool((row[..., -1] != 0).any()) for row in seen)  # the previous reward reaches the model

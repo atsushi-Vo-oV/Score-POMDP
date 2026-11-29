@@ -37,7 +37,7 @@ from torch import nn
 
 from .artifacts import SeedArtifacts
 from .config import ExperimentConfig
-from .envs import make_env
+from .envs import make_model_env
 from .networks import NetworkKinds, make_head_network, use_network_kinds
 from .ppo import clip_gradients_or_skip, condition_prediction_loss
 from .prediction_schedule import PredictionSchedule
@@ -310,7 +310,7 @@ def _evaluate(adapter, heads, *, task, environment_config, episodes, seed, explo
     returns, lengths = [], []
     rng = np.random.default_rng(seed)
     for episode in range(episodes):
-        env = make_env(task, environment_config, seed=seed + episode)
+        env = make_model_env(task, environment_config, seed + episode, adapter.model_config)
         observation, _ = env.reset(seed=seed + episode)
         state = adapter.initial_state(1, latent_dim=latent_dim)
         previous_action = torch.zeros(1, env.action_spec.feature_dim, device=device)
@@ -368,7 +368,11 @@ def train_td3_single(
     )
     configured_updates = schedule.total_updates
 
-    environments = [make_env(task, environment_config, seed=seed * 10_000 + i) for i in range(num_envs)]
+    # make_model_env, as in the PPO trainers: the model's input encodings (previous reward, normalised or
+    # Fourier observations) are environment wrappers, and the model is sized from this environment.
+    environments = [
+        make_model_env(task, environment_config, seed * 10_000 + i, model_config) for i in range(num_envs)
+    ]
     first = environments[0]
     if not first.action_spec.is_continuous:
         raise ValueError("TD3 needs a continuous action space")
