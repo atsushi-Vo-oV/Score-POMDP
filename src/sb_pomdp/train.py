@@ -835,6 +835,7 @@ def _policy_from_particles(
     generator: torch.Generator | None = None,
     observation: torch.Tensor | None = None,
     condition_sink: list | None = None,
+    value_transform: ValueTransform | None = None,
 ) -> tuple[
     torch.Tensor,
     torch.Tensor,
@@ -854,7 +855,7 @@ def _policy_from_particles(
         deterministic=deterministic,
         generator=generator,
     )
-    value = value_from_conditions(model, condition, value_condition)
+    value = value_from_conditions(model, condition, value_condition, value_transform=value_transform)
     return (
         sample.action,
         sample.log_prob,
@@ -967,7 +968,7 @@ def truncation_bootstrap_values(
             model, policy_condition, critic_condition, final_context.observation
         )
         bootstrap = (value_transform or ValueTransform()).to_raw(
-            value_from_conditions(model, policy_condition, critic_condition)
+            value_from_conditions(model, policy_condition, critic_condition, value_transform=value_transform)
         )
     values.index_copy_(0, selector, bootstrap.detach().to(dtype=values.dtype))
     return values
@@ -2177,6 +2178,7 @@ def train_single(
                 old_value,
             ) = _policy_from_particles(
                 model, particles, scores, deterministic=False, observation=context.observation,
+                value_transform=value_transform,
                 **({"condition_sink": condition_sink} if condition_sink is not None else {}),
             )
             if phase == "pretrain":
@@ -2442,7 +2444,9 @@ def train_single(
                 model, policy_condition, critic_condition, context.observation
             )
             last_value = value_transform.to_raw(
-                value_from_conditions(model, policy_condition, critic_condition)
+                value_from_conditions(
+                    model, policy_condition, critic_condition, value_transform=value_transform
+                )
             )
         p3o_wml_weights = (
             torch.as_tensor(

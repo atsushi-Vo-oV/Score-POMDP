@@ -417,9 +417,11 @@ def _truncation_bootstrap_values(
                 final_hidden,
                 torch.zeros(len(indices), dtype=torch.bool, device=device),
             )
-            bootstrap = model.heads.value(model.control_features(features, inputs))
+            bootstrap = model.heads.value(
+                model.control_features(features, inputs), value_transform=value_transform
+            )
         else:
-            bootstrap = model.value(inputs)
+            bootstrap = model.value(inputs, value_transform=value_transform)
     bootstrap = (value_transform or ValueTransform()).to_raw(bootstrap)
     values.index_copy_(0, selector, bootstrap.detach().to(dtype=values.dtype))
     return values
@@ -523,7 +525,7 @@ def _mix_action_value_advantages(
         return advantages
     transform = ValueTransform.from_config(ppo_config)
     with torch.no_grad():
-        expected = heads.expected_action_value(features.detach())
+        expected = heads.expected_action_value(features.detach(), value_transform=transform)
         q_advantage = transform.to_raw(taken_values.detach()) - transform.to_raw(expected)
         if ppo_config["normalize_advantage"]:
             q_advantage = (q_advantage - q_advantage.mean()) / (
@@ -1840,11 +1842,12 @@ def train_baseline_single(
                         hidden,
                         episode_starts,
                         deterministic=False,
+                        value_transform=value_transform,
                         **({"condition_sink": condition_sink} if condition_sink is not None else {}),
                     )
                 else:
                     sample, old_value = model.act(
-                        inputs, deterministic=False,
+                        inputs, deterministic=False, value_transform=value_transform,
                         **({"condition_sink": condition_sink} if condition_sink is not None else {}),
                     )
             if phase == "pretrain":
@@ -1961,10 +1964,15 @@ def train_baseline_single(
                 assert hidden is not None
                 bootstrap_features, _ = model.step(bootstrap_inputs, hidden, episode_starts)
                 last_value = value_transform.to_raw(
-                    model.heads.value(model.control_features(bootstrap_features, bootstrap_inputs))
+                    model.heads.value(
+                        model.control_features(bootstrap_features, bootstrap_inputs),
+                        value_transform=value_transform,
+                    )
                 )
             else:
-                last_value = value_transform.to_raw(model.value(bootstrap_inputs))
+                last_value = value_transform.to_raw(
+                    model.value(bootstrap_inputs, value_transform=value_transform)
+                )
 
         rewards = torch.stack(reward_steps)
         dones = torch.stack(done_steps)

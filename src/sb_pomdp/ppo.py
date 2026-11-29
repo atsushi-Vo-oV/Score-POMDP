@@ -119,9 +119,9 @@ def action_value_advantages(
     steps = advantages.shape[0]
     with torch.no_grad():
         expected = (
-            model.expected_action_value(condition)
+            model.expected_action_value(condition, value_transform=value_transform)
             if critic_condition is None or critic_condition is condition
-            else model.expected_action_value(condition, critic_condition)
+            else model.expected_action_value(condition, critic_condition, value_transform=value_transform)
         )
         q_advantage = value_transform.to_raw(taken_values.detach()) - value_transform.to_raw(expected)
         q_advantage = q_advantage.reshape(steps, -1)
@@ -218,12 +218,19 @@ def value_from_conditions(
     model: ScoreBeliefActorCritic,
     policy_condition: torch.Tensor,
     critic_condition: torch.Tensor,
+    *,
+    value_transform: ValueTransform | None = None,
 ) -> torch.Tensor:
-    """Evaluate a value while preserving the shared-condition call path."""
+    """Evaluate a value while preserving the shared-condition call path.
 
+    ``value_transform`` matters only for the action-value critic, whose ``E_pi Q`` is then
+    averaged in raw return units (:func:`sb_pomdp.networks.expected_action_value`).
+    """
+
+    keywords = {} if value_transform is None else {"value_transform": value_transform}
     if policy_condition is critic_condition:
-        return model.value(policy_condition)
-    return model.value(policy_condition, critic_condition)
+        return model.value(policy_condition, **keywords)
+    return model.value(policy_condition, critic_condition, **keywords)
 
 
 def control_conditions(

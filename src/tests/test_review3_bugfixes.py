@@ -625,3 +625,86 @@ def test_baseline_updates_with_only_nonfinite_minibatches_skip_instead_of_raisin
         assert math.isnan(metrics.policy_loss)
         for name, value in model.state_dict().items():
             assert torch.equal(value, before[name]), name
+
+
+# --- the action-value critic averaged symlog(Q) instead of Q (Neon) ---------------------------------------
+
+
+class _Constant(torch.nn.Module):
+    def __init__(self, values):
+        super().__init__()
+        self.register_buffer("values", torch.as_tensor(values, dtype=torch.float32))
+
+    def forward(self, condition):
+        return self.values.expand(condition.shape[0], -1)
+
+
+class _HeadHolder:
+    def __init__(self, head):
+        self.action_value_head = head
+        self.categorical_head = None
+
+
+def _symlog_q(head_owner):
+    """Q = (-100, 0) for the two actions (stored as symlog) under a uniform policy: E_pi Q = -50."""
+
+    from sb_pomdp.value_transform import ValueTransform
+
+    transform = ValueTransform("symlog")
+    head_owner.action_value_head.network = _Constant(transform.to_target(torch.tensor([-100.0, 0.0])))
+    head_owner.categorical_head = _Constant([0.0, 0.0])
+    return transform
+
+
+def test_expected_action_value_averages_raw_returns():
+    from sb_pomdp.networks import ActionValueHead, expected_action_value
+    from sb_pomdp.value_transform import ValueTransform
+
+    head = ActionValueHead(condition_dim=4, hidden_dims=[], discrete_actions=2)
+    transform = _symlog_q(_HeadHolder(head))
+    expected = expected_action_value(head, torch.zeros(1, 4), categorical_logits=torch.zeros(1, 2),
+                                     value_transform=transform)
+    assert transform.to_raw(expected).item() == pytest.approx(-50.0, abs=1e-3)
+    # the identity transform (and no transform) keep the plain mean
+    plain = expected_action_value(head, torch.zeros(1, 4), categorical_logits=torch.zeros(1, 2))
+    identity = expected_action_value(head, torch.zeros(1, 4), categorical_logits=torch.zeros(1, 2),
+                                     value_transform=ValueTransform("none"))
+    assert torch.equal(plain, identity)
+
+
+def test_score_model_action_value_advantage_is_centred_in_raw_units():
+    from sb_pomdp.ppo import action_value_advantages
+
+    config = load_config("config/local.json").with_overrides({
+        "model.critic_kind": "action", "model.d_model": 8, "model.num_heads": 2,
+        "model.transformer_ff_dim": 16, "model.policy_hidden": [8],
+    })
+    environment = make_model_env("masked_cartpole", config.environment_for_task("masked_cartpole"), 0,
+                                 config["model"])
+    model = model_for_environment(environment, config["model"], torch.device("cpu"))
+    transform = _symlog_q(model)
+    condition = torch.zeros(2, 8)
+    taken = transform.to_target(torch.tensor([0.0, -100.0]))
+    advantages = action_value_advantages(
+        model, condition, taken, torch.zeros(2, 1), torch.tensor([0]), transform,
+        {"q_advantage_mix": 1.0, "normalize_advantage": False},
+    )
+    # A = Q(a) - E_pi Q = (0 - (-50), -100 - (-50)); averaging symlog(Q) gave E_pi Q = -9.05
+    torch.testing.assert_close(advantages[:, 0], torch.tensor([50.0, -50.0]), atol=1e-3, rtol=0)
+
+
+def test_baseline_action_value_advantage_is_centred_in_raw_units():
+    from sb_pomdp.baselines import ObservationActorCritic
+    from sb_pomdp.train_baselines import _mix_action_value_advantages
+
+    model = ObservationActorCritic(3, action_kind="discrete", hidden_dims=[8], discrete_actions=2,
+                                   critic_kind="action")
+    transform = _symlog_q(model.heads)
+    taken = transform.to_target(torch.tensor([0.0, -100.0]))
+    advantages = _mix_action_value_advantages(
+        model.heads, torch.zeros(2, 8), taken, torch.zeros(2),
+        {"q_advantage_mix": 1.0, "normalize_advantage": False, "value_target_transform": "symlog"},
+    )
+    torch.testing.assert_close(advantages, torch.tensor([50.0, -50.0]), atol=1e-3, rtol=0)
+    value = model.heads.value(torch.zeros(1, 8), value_transform=transform)
+    assert transform.to_raw(value).item() == pytest.approx(-50.0, abs=1e-3)

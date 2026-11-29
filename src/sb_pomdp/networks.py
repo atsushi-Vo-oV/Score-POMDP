@@ -709,6 +709,7 @@ def expected_action_value(
     categorical_logits: torch.Tensor | None = None,
     sample_actions=None,
     num_samples: int = 8,
+    value_transform=None,
 ) -> torch.Tensor:
     """``E_{a ~ pi(.|policy)} Q(critic, a)`` without gradient.
 
@@ -716,22 +717,36 @@ def expected_action_value(
     over ``num_samples`` policy samples otherwise (``sample_actions`` maps a
     policy-condition batch to actions).  Omitting ``policy_condition`` preserves
     the shared-condition path.  Sampling uses the policy's own RNG path.
+
+    The head predicts ``value_transform.to_target(Q)`` (e.g. symlog).  With a
+    non-identity ``value_transform`` the expectation is taken in raw return
+    units and mapped back, ``to_target(E[to_raw(Q)])``, so that ``to_raw`` of the
+    result is ``E_pi[Q]`` in the units of the advantages and bootstraps; the mean
+    of the transformed values would be biased (Jensen: for symlog,
+    ``symexp(E[symlog Q]) != E[Q]``).
     """
 
     if policy_condition is None:
         policy_condition = condition
+    transform = None if value_transform is None or value_transform.is_identity else value_transform
     with torch.no_grad():
         if head.discrete:
             if categorical_logits is None:
                 raise ValueError("discrete expected values need the categorical logits")
             probabilities = torch.softmax(categorical_logits, dim=-1)
-            return (probabilities * head.all_values(condition)).sum(dim=-1)
+            values = head.all_values(condition)
+            if transform is not None:
+                return transform.to_target((probabilities * transform.to_raw(values)).sum(dim=-1))
+            return (probabilities * values).sum(dim=-1)
         if sample_actions is None or num_samples <= 0:
             raise ValueError("continuous expected values need an action sampler and samples")
         repeated_policy = policy_condition.repeat_interleave(num_samples, dim=0)
         repeated_critic = condition.repeat_interleave(num_samples, dim=0)
         actions = sample_actions(repeated_policy)
-        return head(repeated_critic, actions).reshape(condition.shape[0], num_samples).mean(dim=1)
+        values = head(repeated_critic, actions).reshape(condition.shape[0], num_samples)
+        if transform is not None:
+            return transform.to_target(transform.to_raw(values).mean(dim=1))
+        return values.mean(dim=1)
 
 
 class RewardPredictor(nn.Module):

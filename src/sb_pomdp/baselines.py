@@ -284,9 +284,12 @@ class _PolicyValueHeads(nn.Module):
         else:
             raise ValueError(f"unsupported action kind: {action_kind}")
 
-    def value(self, features: torch.Tensor) -> torch.Tensor:
+    def value(self, features: torch.Tensor, *, value_transform=None) -> torch.Tensor:
+        """State value: the critic output, or ``E_pi Q`` (averaged in raw units, see
+        :func:`sb_pomdp.networks.expected_action_value`) for the action-value critic."""
+
         if self.action_value_head is not None:
-            return self.expected_action_value(features)
+            return self.expected_action_value(features, value_transform=value_transform)
         assert self.value_head is not None
         return self.value_head(features).squeeze(-1)
 
@@ -295,7 +298,7 @@ class _PolicyValueHeads(nn.Module):
             raise ValueError("the heads have no action-value critic")
         return self.action_value_head(features, actions)
 
-    def expected_action_value(self, features: torch.Tensor) -> torch.Tensor:
+    def expected_action_value(self, features: torch.Tensor, *, value_transform=None) -> torch.Tensor:
         if self.action_value_head is None:
             raise ValueError("the heads have no action-value critic")
         logits = None
@@ -308,6 +311,7 @@ class _PolicyValueHeads(nn.Module):
             categorical_logits=logits,
             sample_actions=lambda f: self.sample_policy(f, deterministic=False).action,
             num_samples=self.q_value_samples,
+            value_transform=value_transform,
         )
 
     def sample_policy(
@@ -471,8 +475,8 @@ class FeedForwardBaselineActorCritic(nn.Module):
             )
         return self.encoder(inputs)
 
-    def value(self, inputs: torch.Tensor) -> torch.Tensor:
-        return self.heads.value(self.encode(inputs))
+    def value(self, inputs: torch.Tensor, *, value_transform=None) -> torch.Tensor:
+        return self.heads.value(self.encode(inputs), value_transform=value_transform)
 
     def sample_policy(
         self,
@@ -494,6 +498,7 @@ class FeedForwardBaselineActorCritic(nn.Module):
         deterministic: bool,
         generator: torch.Generator | None = None,
         condition_sink: list | None = None,
+        value_transform=None,
     ) -> tuple[PolicySample, torch.Tensor]:
         features = self.encode(inputs)
         if condition_sink is not None:
@@ -504,7 +509,7 @@ class FeedForwardBaselineActorCritic(nn.Module):
                 deterministic=deterministic,
                 generator=generator,
             ),
-            self.heads.value(features),
+            self.heads.value(features, value_transform=value_transform),
         )
 
     def evaluate_actions(
@@ -750,6 +755,7 @@ class GRUActorCritic(nn.Module):
         deterministic: bool,
         generator: torch.Generator | None = None,
         condition_sink: list | None = None,
+        value_transform=None,
     ) -> tuple[PolicySample, torch.Tensor, torch.Tensor]:
         features, next_hidden = self.step(observation, hidden, episode_start)
         control = self.control_features(features, observation)
@@ -760,7 +766,7 @@ class GRUActorCritic(nn.Module):
             deterministic=deterministic,
             generator=generator,
         )
-        return sample, self.heads.value(control), next_hidden
+        return sample, self.heads.value(control, value_transform=value_transform), next_hidden
 
     def evaluate_sequence(
         self,
@@ -1283,6 +1289,7 @@ class ParticleFilterActorCritic(nn.Module):
         deterministic: bool,
         generator: torch.Generator | None = None,
         condition_sink: list | None = None,
+        value_transform=None,
     ) -> tuple[PolicySample, torch.Tensor, torch.Tensor]:
         features, next_hidden = self.step(observation, hidden, episode_start)
         control = self.control_features(features, observation)
@@ -1293,7 +1300,7 @@ class ParticleFilterActorCritic(nn.Module):
             deterministic=deterministic,
             generator=generator,
         )
-        return sample, self.heads.value(control), next_hidden
+        return sample, self.heads.value(control, value_transform=value_transform), next_hidden
 
     def evaluate_sequence(
         self,

@@ -766,13 +766,21 @@ class ScoreBeliefActorCritic(nn.Module):
         self,
         policy_condition: torch.Tensor,
         critic_condition: torch.Tensor | None = None,
+        *,
+        value_transform=None,
     ) -> torch.Tensor:
-        """State value: the critic output, or ``E_pi Q`` for the action-value critic."""
+        """State value: the critic output, or ``E_pi Q`` for the action-value critic.
+
+        ``value_transform`` (the critic's target transform) lets ``E_pi Q`` average raw
+        returns; see :func:`sb_pomdp.networks.expected_action_value`.
+        """
 
         if critic_condition is None:
             critic_condition = policy_condition
         if self.action_value_head is not None:
-            return self.expected_action_value(policy_condition, critic_condition)
+            return self.expected_action_value(
+                policy_condition, critic_condition, value_transform=value_transform
+            )
         assert self.value_head is not None
         return self.value_head(critic_condition).squeeze(-1)
 
@@ -785,6 +793,8 @@ class ScoreBeliefActorCritic(nn.Module):
         self,
         policy_condition: torch.Tensor,
         critic_condition: torch.Tensor | None = None,
+        *,
+        value_transform=None,
     ) -> torch.Tensor:
         if self.action_value_head is None:
             raise ValueError("the model has no action-value critic")
@@ -801,6 +811,7 @@ class ScoreBeliefActorCritic(nn.Module):
             categorical_logits=logits,
             sample_actions=lambda c: self.sample_policy(c, deterministic=False).action,
             num_samples=self.q_value_samples,
+            value_transform=value_transform,
         )
 
     def sample_policy(
