@@ -264,6 +264,8 @@ class FuturePrediction:
     ) -> None:
         self.settings = settings
         self.belief_parameters = belief_parameters
+        # requires_grad flags saved by freeze_belief(True) and restored by freeze_belief(False)
+        self._belief_grad_flags: list[bool] | None = None
         self.predictor = FuturePredictor(
             kind=kind,
             input_dim=input_dim,
@@ -304,12 +306,23 @@ class FuturePrediction:
         return (target - self.observation_mean.to(target.dtype)) / std.to(target.dtype)
 
     def freeze_belief(self, frozen: bool) -> None:
-        """Keep PPO from updating the belief (its gradients become ``None``) when the settings ask for it."""
+        """Keep PPO from updating the belief (its gradients become ``None``) when the settings ask for it.
+
+        Unfreezing restores the flags the parameters had before the freeze, so a parameter that
+        ``model.freeze_modules`` froze stays frozen (and out of the auxiliary loss's updates).
+        """
 
         if not self.settings.freeze_belief:
             return
-        for parameter in self.belief_parameters:
-            parameter.requires_grad_(not frozen)
+        if frozen:
+            if self._belief_grad_flags is None:  # idempotent: a second freeze keeps the first flags
+                self._belief_grad_flags = [parameter.requires_grad for parameter in self.belief_parameters]
+            for parameter in self.belief_parameters:
+                parameter.requires_grad_(False)
+        elif self._belief_grad_flags is not None:
+            for parameter, flag in zip(self.belief_parameters, self._belief_grad_flags, strict=True):
+                parameter.requires_grad_(flag)
+            self._belief_grad_flags = None
 
     def train_on(
         self,
