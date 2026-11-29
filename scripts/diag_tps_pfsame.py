@@ -25,7 +25,8 @@ import numpy as np
 import torch
 
 from sb_pomdp import train as T
-from sb_pomdp.envs import make_env, mountain_hike_terrain
+from sb_pomdp.envs import _fourier_statistics, make_env, mountain_hike_terrain
+from sb_pomdp.ppo import control_conditions, encode_conditions
 
 try:
     from sb_pomdp.envs import make_model_env
@@ -39,6 +40,22 @@ def fit(xtr, ytr, xte):
     a = np.concatenate([xtr, np.ones((len(xtr), 1))], 1)
     w = np.linalg.lstsq(a.T @ a + 1e-3 * np.eye(a.shape[1]) * len(a), a.T @ ytr, rcond=None)[0]
     return np.concatenate([xte, np.ones((len(xte), 1))], 1) @ w
+
+
+def physical_observations(inputs, task, env_config, model_config):
+    """The recorded model inputs with their observation columns in physical units.
+
+    model.input_normalize_observations / model.input_fourier_frequencies feed (o - mean) / std in the first
+    observation columns; the exact filter's likelihood needs the raw o, so those columns are mapped back.
+    """
+
+    inputs = np.asarray(inputs, dtype=np.float64)
+    if not (model_config.get("input_normalize_observations") or model_config.get("input_fourier_frequencies")):
+        return inputs
+    mean, std = _fourier_statistics(task, env_config)[:2]
+    out = inputs.copy()
+    out[:, : len(mean)] = out[:, : len(mean)] * std + mean
+    return out
 
 
 def play(seed_dir):
@@ -55,11 +72,18 @@ def play(seed_dir):
         model = TB._make_model(probe, method, model_config, config["comparison"], device)
         model.load_state_dict(payload["model"], strict=True)
         plain = model.control_features
+        # step() returns the PROJECTED features; the "belief itself" row reads the input of the projection
+        projection_inputs = []
+        model.condition_projection.register_forward_pre_hook(
+            lambda module, args: projection_inputs.append(args[0].detach())
+        )
 
         def control_features(features, observation):
             out = plain(features, observation)
+            raw = projection_inputs[-1]
+            projection_inputs.clear()
             record.append((out[0].detach().numpy().copy(), observation[0, : probe.observation_dim].detach().numpy().copy(),
-                           features[0].detach().numpy().reshape(-1).copy()))
+                           raw[0].numpy().reshape(-1).copy()))
             return out
 
         model.control_features = control_features
@@ -74,7 +98,8 @@ def play(seed_dir):
         def sample_belief(m, context, mc, **kw):
             particles, scores = plain_sample(m, context, mc, **kw)
             with torch.no_grad():
-                cond = m.encode(particles, scores)
+                # the actor's input: the belief condition, with o_t appended under model.policy_observation_input
+                cond = control_conditions(m, *encode_conditions(m, particles, scores), context.observation)[0]
             cloud = particles[0]
             raw = torch.cat((cloud.mean(0), cloud.std(0), cloud.sort(0).values.reshape(-1)))
             record.append((cond[0].numpy().copy(), context.observation[0].numpy().copy(), raw.numpy().copy()))
@@ -91,7 +116,7 @@ def play(seed_dir):
         summary, detail = fn(model, **{k: v for k, v in kwargs.items() if k in accepted})
     finally:
         restore()
-    return summary, detail, record, env_config
+    return summary, detail, record, env_config, model_config
 
 
 def exact_filter(env_config, obs, actions, rewards, use_reward, rng):
@@ -124,8 +149,9 @@ def exact_filter(env_config, obs, actions, rewards, use_reward, rng):
 
 
 def run(seed_dir):
-    summary, detail, record, env_config = play(seed_dir)
+    summary, detail, record, env_config, model_config = play(seed_dir)
     cond = np.stack([r[0] for r in record]); inp = np.stack([r[1] for r in record])
+    physical = physical_observations(inp, env_config["name"], env_config, model_config)
     raw = np.stack([r[2] for r in record])
     raw = (raw - raw.mean(0)) / (raw.std(0) + 1e-6)
     rng = np.random.default_rng(0)
@@ -135,7 +161,7 @@ def run(seed_dir):
         s = np.asarray(detail[f"episode_{e:03d}_states"], dtype=np.float64)
         acts = np.asarray(detail[f"episode_{e:03d}_actions"], dtype=np.float64)
         rews = np.asarray(detail[f"episode_{e:03d}_rewards"], dtype=np.float64)
-        obs = inp[cursor : cursor + len(s), :2].astype(np.float64)            # |s| + noise (the first two input entries)
+        obs = physical[cursor : cursor + len(s), :2]                          # |s| + noise (the first two input entries)
         cursor += len(s)
         jump = np.r_[False, np.linalg.norm(np.diff(s, axis=0), axis=1) > 1.5]
         k, last = [], None
@@ -182,5 +208,6 @@ def run(seed_dir):
         print(f"   {name:24s} " + " | ".join(cells), flush=True)
 
 
-for d in [a for a in sys.argv[1:] if not a.startswith("--")]:
-    run(d)
+if __name__ == "__main__":
+    for d in [a for a in sys.argv[1:] if not a.startswith("--")]:
+        run(d)

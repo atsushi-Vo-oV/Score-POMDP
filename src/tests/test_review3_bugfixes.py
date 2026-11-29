@@ -5,6 +5,7 @@ Reviewers: Astra, Neon and Fable worked independently; every test names who repo
 
 from __future__ import annotations
 
+import numpy as np
 import torch
 
 from sb_pomdp.config import load_config
@@ -708,3 +709,81 @@ def test_baseline_action_value_advantage_is_centred_in_raw_units():
     torch.testing.assert_close(advantages, torch.tensor([50.0, -50.0]), atol=1e-3, rtol=0)
     value = model.heads.value(torch.zeros(1, 8), value_transform=transform)
     assert transform.to_raw(value).item() == pytest.approx(-50.0, abs=1e-3)
+
+
+# --- diagnostics: exact filter fed normalised observations, light actor input without o_t (Neon); the GRU /
+# PF "belief itself (raw)" row read the projected features (Astra) -------------------------------------------
+
+
+def _diagnostic(name):
+    import runpy
+    import sys
+    from pathlib import Path
+
+    path = str(Path(__file__).resolve().parents[2] / "scripts" / name)
+    argv, sys.argv = sys.argv, [path]  # the scripts read their run directories from sys.argv
+    try:
+        namespace = runpy.run_path(path)
+    finally:
+        sys.argv = argv
+    namespace["play"].__globals__["EPISODES"] = 1
+    return namespace
+
+
+@pytest.mark.parametrize("script", ["diag_tps_pfsame.py", "diag_multi.py"])
+@pytest.mark.parametrize("inputs", [{"input_normalize_observations": True},
+                                    {"input_fourier_frequencies": [1, 2], "input_previous_reward": True}])
+def test_diagnostic_exact_filter_gets_physical_observations(script, inputs):
+    from sb_pomdp.envs import make_env
+
+    physical_observations = _diagnostic(script)["physical_observations"]
+    environment = {"name": "mountain_hike", **TPS_ENVIRONMENT}
+    raw, encoded = make_env("mountain_hike", environment, seed=3), make_model_env("mountain_hike", environment, 3, inputs)
+    rows_raw, rows_encoded = [raw.reset(seed=3)[0]], [encoded.reset(seed=3)[0]]
+    for action in ([0.3, -0.2], [-0.1, 0.4]):
+        rows_raw.append(raw.step(action)[0])
+        rows_encoded.append(encoded.step(action)[0])
+    recovered = physical_observations(np.stack(rows_encoded), "mountain_hike", environment, inputs)
+    np.testing.assert_allclose(recovered[:, : raw.observation_dim], np.stack(rows_raw), rtol=1e-5, atol=1e-5)
+    plain = np.stack(rows_raw)
+    assert physical_observations(plain, "mountain_hike", environment, {}) is not None
+    np.testing.assert_array_equal(physical_observations(plain, "mountain_hike", environment, {}), plain)
+
+
+def _checkpoint(tmp_path, config, model, method=None):
+    payload = {"task": "mountain_hike", "config": config.to_dict(), "model": model.state_dict()}
+    if method is not None:
+        payload["method"] = method
+    (tmp_path / "checkpoints").mkdir()
+    torch.save(payload, tmp_path / "checkpoints" / "latest.pt")
+
+
+def test_diagnostic_raw_recurrent_row_is_the_state_before_the_projection(tmp_path):
+    from sb_pomdp.train_baselines import _make_model
+
+    config = load_config(LIGHT_V2_TPS).with_overrides({
+        **SMALL_SCORE_MODEL, "environment.tasks.mountain_hike.horizon": 3,
+        "comparison.gru_encoder_hidden": [4], "comparison.gru_hidden_dim": 5,
+        "model.input_normalize_observations": True,
+    })
+    environment = make_model_env("mountain_hike", config.environment_for_task("mountain_hike"), 0, config["model"])
+    model = _make_model(environment, "gru", config["model"], config["comparison"], torch.device("cpu"))
+    assert not isinstance(model.condition_projection, torch.nn.Identity)
+    _checkpoint(tmp_path, config, model, method="gru")
+    record = _diagnostic("diag_tps_pfsame.py")["play"](tmp_path)[2]
+    assert len(record) == 3
+    assert record[0][2].shape == (5,)  # the GRU state, not the projected policy condition
+    assert record[0][0].shape == (model.policy_condition_dim,)  # the actor input (no o_t in this config)
+
+
+def test_diagnostic_light_agent_row_is_the_actor_input(tmp_path):
+    config = load_config(LIGHT_V2_TPS).with_overrides({
+        **SMALL_SCORE_MODEL, "environment.tasks.mountain_hike.horizon": 3,
+        "model.policy_observation_input": True, "model.continuous_policy_kind": "gaussian",
+    })
+    environment = make_model_env("mountain_hike", config.environment_for_task("mountain_hike"), 0, config["model"])
+    model = model_for_environment(environment, config["model"], torch.device("cpu"))
+    _checkpoint(tmp_path, config, model)
+    record = _diagnostic("diag_tps_pfsame.py")["play"](tmp_path)[2]
+    assert len(record) == 3
+    assert record[0][0].shape == (int(config["model"]["d_model"]) + environment.observation_dim,)

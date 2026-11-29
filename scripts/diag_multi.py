@@ -30,7 +30,7 @@ import numpy as np
 import torch
 
 from sb_pomdp import train as T
-from sb_pomdp.envs import make_env, mountain_hike_terrain
+from sb_pomdp.envs import _fourier_statistics, make_env, mountain_hike_terrain
 
 try:
     from sb_pomdp.envs import make_model_env
@@ -114,7 +114,23 @@ def play(seed_dir):
         summary, detail = fn(model, **{k: v for k, v in kwargs.items() if k in accepted})
     finally:
         restore()
-    return summary, detail, record, env_config, method
+    return summary, detail, record, env_config, method, model_config
+
+
+def physical_observations(inputs, task, env_config, model_config):
+    """The recorded model inputs with their observation columns in physical units.
+
+    model.input_normalize_observations / model.input_fourier_frequencies feed (o - mean) / std in the first
+    observation columns; the exact filter's likelihood needs the raw o, so those columns are mapped back.
+    """
+
+    inputs = np.asarray(inputs, dtype=np.float64)
+    if not (model_config.get("input_normalize_observations") or model_config.get("input_fourier_frequencies")):
+        return inputs
+    mean, std = _fourier_statistics(task, env_config)[:2]
+    out = inputs.copy()
+    out[:, : len(mean)] = out[:, : len(mean)] * std + mean
+    return out
 
 
 def exact_filter(env_config, obs, actions, rewards, rng):
@@ -209,9 +225,9 @@ def split_latent(p, w, iters=20):
 
 
 def run(seed_dir):
-    summary, detail, record, env_config, method = play(seed_dir)
+    summary, detail, record, env_config, method, model_config = play(seed_dir)
     clouds = [r[0].astype(np.float64) for r in record]; weights = [r[1].astype(np.float64) for r in record]
-    inp = np.stack([r[2] for r in record])
+    inp = physical_observations(np.stack([r[2] for r in record]), env_config["name"], env_config, model_config)
     rng = np.random.default_rng(0)
     states, ep, pos, emean, edraw = [], [], [], [], []
     cursor = 0
@@ -274,5 +290,6 @@ def run(seed_dir):
         print(f"   {who:6s} " + " | ".join(cells), flush=True)
 
 
-for d in [a for a in sys.argv[1:] if not a.startswith("--")]:
-    run(d)
+if __name__ == "__main__":
+    for d in [a for a in sys.argv[1:] if not a.startswith("--")]:
+        run(d)
