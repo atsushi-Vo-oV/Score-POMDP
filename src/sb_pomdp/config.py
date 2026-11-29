@@ -1116,9 +1116,7 @@ def _validate_model(value: Any) -> Mapping[str, Any]:
             raise ConfigError("model.direct_score_bound must be a positive number, null, or 'log'")
     elif bound is not None:
         _positive_number(bound, "model.direct_score_bound")
-    prior = section["initial_score_prior"]
-    if isinstance(prior, bool) or not isinstance(prior, (int, float)) or float(prior) < 0.0:
-        raise ConfigError("model.initial_score_prior must be a non-negative number")
+    _number(section["initial_score_prior"], "model.initial_score_prior", minimum=0.0)
     _boolean(section["belief_activation_checkpoint"], "model.belief_activation_checkpoint")
     _boolean(section["policy_observation_input"], "model.policy_observation_input")
     if section["policy_observation_input"] and section["policy_head_kind"] == "alpha_lse":
@@ -1315,9 +1313,8 @@ def _validate_ppo(value: Any) -> Mapping[str, Any]:
         "sequence_microbatch_size",
     ):
         _integer(section[key], f"ppo.{key}")
-    belief_rate = section["belief_learning_rate"]
-    if belief_rate is not None and (isinstance(belief_rate, bool) or not isinstance(belief_rate, (int, float)) or not float(belief_rate) > 0.0):
-        raise ConfigError("ppo.belief_learning_rate must be null or a positive number")
+    if section["belief_learning_rate"] is not None:
+        _positive_number(section["belief_learning_rate"], "ppo.belief_learning_rate")
     for key in ("learning_rate", "clip_coef", "value_coef", "max_grad_norm"):
         _positive_number(section[key], f"ppo.{key}")
     _positive_number(

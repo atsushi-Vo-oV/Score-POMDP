@@ -176,3 +176,26 @@ def test_termination_takes_precedence_over_truncation():
     infos = [{"terminated": True, "truncated": True}, {"terminated": False, "truncated": True},
              {"truncated": False}, {"truncated": True}]
     assert truncated_step_indices(infos) == [1, 3]
+
+
+# --- non-finite model.initial_score_prior / ppo.belief_learning_rate passed validation (Astra) -----------
+
+
+@pytest.mark.parametrize("key", ["ppo.belief_learning_rate", "model.initial_score_prior"])
+@pytest.mark.parametrize("bad", [float("nan"), float("inf")])
+def test_optional_numeric_settings_reject_nonfinite(key, bad):
+    from sb_pomdp.config import ConfigError
+
+    with pytest.raises(ConfigError):
+        load_config("config/local.json").with_overrides({key: bad})
+
+
+@pytest.mark.parametrize(("key", "bad"), [("ppo.belief_learning_rate", 0.0), ("ppo.belief_learning_rate", True),
+                                          ("model.initial_score_prior", -1.0), ("model.initial_score_prior", "1")])
+def test_optional_numeric_settings_keep_rejecting_bad_values(key, bad):
+    from sb_pomdp.config import ConfigError
+
+    with pytest.raises(ConfigError):
+        load_config("config/local.json").with_overrides({key: bad})
+    load_config("config/local.json").with_overrides({"ppo.belief_learning_rate": None,
+                                                     "model.initial_score_prior": 0.0})
