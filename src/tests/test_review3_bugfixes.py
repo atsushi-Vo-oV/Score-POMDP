@@ -527,3 +527,39 @@ def test_p3o_wml_update_does_not_depend_on_the_microbatch_split(minibatch_enviro
     assert split.gradient_norm == pytest.approx(whole.gradient_norm, rel=1e-5, abs=1e-6)
     for left, right in zip(whole_model.parameters(), split_model.parameters()):
         torch.testing.assert_close(left, right, rtol=1e-5, atol=1e-6)
+
+
+# --- observation / reward prediction losses changed with ppo.sequence_microbatch_size (Astra) -------------
+
+
+def test_auxiliary_prediction_losses_do_not_depend_on_the_microbatch_split():
+    import dataclasses
+
+    from sb_pomdp.ppo import update_ppo
+
+    model, model_config, environment = _small_light_v2({
+        "model.continuous_policy_kind": "gaussian",
+        "model.observation_prediction_coef": 1.0, "model.reward_prediction_coef": 1.0,
+        "model.observation_predictor_hidden": [8], "model.reward_predictor_hidden": [8],
+    })
+    rollout = _wml_rollout(model, model_config, environment, steps=5)
+    # episodes end at different times, so the environments have different numbers of valid steps
+    dones = torch.tensor([[0, 0, 1, 0], [1, 0, 0, 0], [0, 0, 1, 0], [0, 1, 0, 0], [0, 0, 0, 0]], dtype=torch.bool)
+    initial = torch.cat((torch.ones(1, 4, dtype=torch.bool), dones[:-1]))
+    rollout = dataclasses.replace(rollout, dones=dones, initial=initial, wml_weights=None)
+    steps = rollout.rollout_shape[0]
+    ppo = {"algorithm": "ppo", "epochs": 1, "minibatch_size": steps * 4, "clip_coef": 0.2,
+           "value_coef": 0.5, "entropy_coef": 0.01, "max_grad_norm": 100.0,
+           "normalize_advantage": True, "value_target_transform": "none"}
+    results = []
+    for microbatch_environments in (4, 1):
+        copy_ = copy.deepcopy(model)
+        optimizer = torch.optim.Adam(copy_.parameters(), lr=1e-3, eps=1e-5)
+        metrics = update_ppo(copy_, optimizer, rollout, dict(model_config),
+                             dict(ppo, sequence_microbatch_size=steps * microbatch_environments),
+                             generator=torch.Generator().manual_seed(9))
+        results.append((metrics, copy_))
+    (whole, whole_model), (split, split_model) = results
+    assert split.gradient_norm == pytest.approx(whole.gradient_norm, rel=1e-5, abs=1e-6)
+    for left, right in zip(whole_model.parameters(), split_model.parameters()):
+        torch.testing.assert_close(left, right, rtol=1e-5, atol=1e-6)

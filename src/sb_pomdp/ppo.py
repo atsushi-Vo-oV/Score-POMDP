@@ -141,13 +141,16 @@ def reward_prediction_loss(
     particles: torch.Tensor,
     rollout: RolloutBatch,
     environment_indices: torch.Tensor,
+    *,
+    valid_count: torch.Tensor | None = None,
 ) -> torch.Tensor:
     """Negative predictive log-likelihood of the observed reward.
 
     Mirrors :func:`observation_prediction_loss`: the belief at step ``t`` and
     the action executed there (stored as the *previous* action of step
     ``t+1``) must explain the reward received at ``t``.  Episode-final steps
-    have no stored successor action and are masked out.
+    have no stored successor action and are masked out.  ``valid_count``
+    replaces the denominator of the masked mean (see :func:`update_ppo`).
     """
 
     predictor = getattr(model, "reward_predictor", None)
@@ -167,7 +170,8 @@ def reward_prediction_loss(
         rewards.reshape(steps * group),
     )
     mask = valid.to(log_likelihood.dtype)
-    return -(log_likelihood * mask).sum() / mask.sum().clamp_min(1.0)
+    denominator = mask.sum().clamp_min(1.0) if valid_count is None else valid_count
+    return -(log_likelihood * mask).sum() / denominator
 
 
 def _clipped_policy_loss(
@@ -717,6 +721,8 @@ def observation_prediction_loss(
     particles: torch.Tensor,
     rollout: RolloutBatch,
     environment_indices: torch.Tensor,
+    *,
+    valid_count: torch.Tensor | None = None,
 ) -> torch.Tensor:
     """Negative predictive log-likelihood of the next observation.
 
@@ -725,6 +731,11 @@ def observation_prediction_loss(
     ULA sampler into the energy networks - direct, state-free supervision of
     the belief.  Targets are the agent's own next observations; steps that
     end an episode have no successor inside it and are masked out.
+
+    The loss is the mean over the valid steps of these environments.
+    ``valid_count`` replaces that denominator: :func:`update_ppo` passes the
+    valid steps of the whole minibatch (times the microbatch weight it
+    multiplies by), so its sequence microbatches add up to the unsplit loss.
     """
 
     predictor = getattr(model, "observation_predictor", None)
@@ -746,7 +757,8 @@ def observation_prediction_loss(
         targets.reshape(steps * group, -1),
     )
     mask = valid.to(log_likelihood.dtype)
-    return -(log_likelihood * mask).sum() / mask.sum().clamp_min(1.0)
+    denominator = mask.sum().clamp_min(1.0) if valid_count is None else valid_count
+    return -(log_likelihood * mask).sum() / denominator
 
 
 def _wml_policy_objective(
@@ -1042,12 +1054,26 @@ def update_ppo(
                 )
                 if prediction_loss is not None:
                     total_loss = total_loss + prediction_loss
+                # The observation / reward prediction losses are means over the valid steps.  For a
+                # split minibatch each microbatch divides by the valid steps of the WHOLE minibatch
+                # (times the microbatch weight applied below), so the microbatches add up to the
+                # unsplit loss instead of weighting each microbatch's own mean by its environments.
+                auxiliary_count = None
+                if microbatch_weight != 1.0 and (
+                    getattr(model, "observation_predictor", None) is not None
+                    or getattr(model, "reward_predictor", None) is not None
+                ):
+                    auxiliary_count = (
+                        (~rollout.dones[:-1, minibatch_indices]).sum().clamp_min(1).to(particles.dtype)
+                        * microbatch_weight
+                    )
                 if getattr(model, "observation_predictor", None) is not None:
                     prediction_loss = observation_prediction_loss(
                         model,
                         particles,
                         rollout,
                         environment_indices,
+                        valid_count=auxiliary_count,
                     )
                     total_loss = (
                         total_loss
@@ -1056,7 +1082,9 @@ def update_ppo(
                 if getattr(model, "reward_predictor", None) is not None:
                     total_loss = total_loss + float(
                         model.reward_prediction_coef
-                    ) * reward_prediction_loss(model, particles, rollout, environment_indices)
+                    ) * reward_prediction_loss(
+                        model, particles, rollout, environment_indices, valid_count=auxiliary_count
+                    )
                 weighted_loss = total_loss * microbatch_weight
                 # The weighted-ML objective is already this microbatch's share of the minibatch
                 # objective (a sum over its environments with population-normalised weights), so it
