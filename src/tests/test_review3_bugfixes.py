@@ -368,3 +368,90 @@ def test_dpfrl_resampling_is_unchanged_for_positive_draws_and_soft_alpha_below_o
     finally:
         torch.searchsorted = original
     assert torch.equal(captured["ancestors"], captured["reference"])
+
+
+# --- the baseline trainer ignored ppo.belief_learning_rate and ppo.weight_decay (Astra, Neon) -------------
+
+
+def _gru():
+    from sb_pomdp.baselines import GRUActorCritic
+
+    torch.manual_seed(0)
+    return GRUActorCritic(3, action_kind="continuous", hidden_dims=[4], recurrent_hidden_dim=3,
+                          policy_condition_dim=4, head_hidden_dims=[4], action_low=[-1.0], action_high=[1.0])
+
+
+@pytest.mark.parametrize("kind", ["gru", "pf"])
+def test_baseline_optimizer_separates_the_belief_rate_and_decays(kind):
+    from sb_pomdp.future_prediction import recurrent_belief_parameters
+    from sb_pomdp.train_baselines import build_baseline_optimizer
+
+    model = _gru() if kind == "gru" else _deterministic_pf()
+    optimizer = build_baseline_optimizer(
+        model, {"learning_rate": 0.01, "belief_learning_rate": 0.002, "weight_decay": 0.1}
+    )
+    assert isinstance(optimizer, torch.optim.AdamW)
+    belief = {id(p) for p in recurrent_belief_parameters(model)}
+    rates = {id(p): group["lr"] for group in optimizer.param_groups for p in group["params"]}
+    assert set(rates) == {id(p) for p in model.parameters()}
+    for name, parameter in model.named_parameters():
+        assert rates[id(parameter)] == (0.002 if id(parameter) in belief else 0.01), name
+        if name.startswith(("heads.", "condition_projection.", "feature_net.")):
+            assert rates[id(parameter)] == 0.01
+    assert all(group["weight_decay"] == 0.1 for group in optimizer.param_groups)
+
+
+def test_baseline_optimizer_default_is_the_original_single_group_adam():
+    from sb_pomdp.train_baselines import build_baseline_optimizer
+
+    model = _gru()
+    optimizer = build_baseline_optimizer(model, {"learning_rate": 0.01, "belief_learning_rate": None})
+    original = torch.optim.Adam(model.parameters(), lr=0.01, eps=1e-5)
+    assert type(optimizer) is torch.optim.Adam
+    assert optimizer.state_dict() == original.state_dict()
+
+
+def test_baseline_trainer_applies_the_belief_rate_and_resumes_older_checkpoints(tmp_path, monkeypatch):
+    from sb_pomdp import train_baselines
+    from sb_pomdp.artifacts import SeedArtifacts
+
+    config = load_config("config/local.json").with_overrides({
+        "experiment.output_dir": str(tmp_path / "unused"), "experiment.eval_episodes": 1,
+        "experiment.eval_interval_updates": 999, "experiment.checkpoint_interval_updates": 999,
+        "environment.tasks.masked_cartpole.horizon": 3, "model.d_model": 4, "model.policy_hidden": [4],
+        "comparison.gru_encoder_hidden": [4], "comparison.gru_hidden_dim": 4,
+        "ppo.total_steps": 8, "ppo.num_envs": 1, "ppo.rollout_steps": 4, "ppo.epochs": 1,
+        "ppo.minibatch_size": 4, "ppo.sequence_microbatch_size": 4,
+        "ppo.learning_rate": 0.001, "ppo.belief_learning_rate": 0.00025,
+    })
+
+    def train(path, **keywords):
+        path.mkdir(parents=True)
+        artifacts = SeedArtifacts(path=path, task="masked_cartpole", seed=3, method="gru")
+        train_baselines.train_baseline_single(
+            config, method="gru", task="masked_cartpole", seed=3, artifacts=artifacts, verbose=False,
+            result_dir="gru/masked_cartpole/seed_003", **keywords,
+        )
+        latest = artifacts.checkpoint_path(tag="latest", create_parent=False)
+        return latest, torch.load(latest, map_location="cpu", weights_only=False)
+
+    _, fresh = train(tmp_path / "f", max_updates=1, evaluate_at_end=False)
+    assert sorted(group["lr"] for group in fresh["optimizer"]["param_groups"]) == [0.00025, 0.001]
+
+    # The optimizer of the code before this fix: one Adam group at ppo.learning_rate.
+    fixed = train_baselines.build_baseline_optimizer
+    with monkeypatch.context() as patch:
+        patch.setattr(train_baselines, "build_baseline_optimizer",
+                      lambda model, ppo, **_: torch.optim.Adam(
+                          (p for p in model.parameters() if p.requires_grad), lr=float(ppo["learning_rate"]),
+                          eps=1e-5))
+        _, legacy_whole = train(tmp_path / "w", max_updates=2, evaluate_at_end=False)
+        legacy_path, legacy = train(tmp_path / "l", segment_updates=1)
+    assert train_baselines.build_baseline_optimizer is fixed
+    assert len(legacy["optimizer"]["param_groups"]) == 1
+    # Resuming that checkpoint keeps its single group, and continues exactly as before.
+    _, resumed = train(tmp_path / "r", max_updates=2, resume_checkpoint=legacy_path, evaluate_at_end=False)
+    assert len(resumed["optimizer"]["param_groups"]) == 1
+    assert resumed["optimizer"]["param_groups"][0]["lr"] == 0.001
+    for name, tensor in legacy_whole["model"].items():
+        torch.testing.assert_close(tensor, resumed["model"][name], rtol=0, atol=0)

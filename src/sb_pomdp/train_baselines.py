@@ -39,7 +39,11 @@ from .networks import (
     ObservationPredictor,
     use_network_kinds,
 )
-from .future_prediction import recurrent_future_prediction, recurrent_future_states
+from .future_prediction import (
+    recurrent_belief_parameters,
+    recurrent_future_prediction,
+    recurrent_future_states,
+)
 from .ppo import (
     PPOMetrics,
     belief_mixture_prediction_loss,
@@ -83,6 +87,45 @@ BASELINE_METHODS = frozenset({"observation_mlp", "gru", "rnn", "oracle_state", "
 # instead of restoring a partially compatible state.
 BASELINE_CHECKPOINT_FORMAT_VERSION = "baseline-v1"
 BASELINE_TRAINER_STATE_FORMAT_VERSION = 1
+
+
+def build_baseline_optimizer(
+    model: torch.nn.Module,
+    ppo_config: Mapping[str, Any],
+    *,
+    separate_belief_rate: bool = True,
+) -> torch.optim.Optimizer:
+    """Adam over a baseline, honouring ``ppo.belief_learning_rate`` and ``ppo.weight_decay``.
+
+    As in :func:`sb_pomdp.train.build_optimizer` for the score model: with
+    ``ppo.belief_learning_rate`` set, the recurrent belief (observation encoder + GRU / RNN, or
+    the whole filter: :func:`recurrent_belief_parameters`) and the prediction head learn at that
+    rate and the read-out (policy, value, projection) at ``ppo.learning_rate``;
+    ``ppo.weight_decay`` > 0 switches to AdamW.  Without either setting (or for a
+    feed-forward baseline without a belief rate) this is the original single-group Adam, so
+    earlier checkpoints load unchanged.  ``separate_belief_rate=False`` keeps one group, for
+    resuming a run whose checkpoint was written before the belief rate was honoured.
+    """
+
+    learning_rate = float(ppo_config["learning_rate"])
+    belief_rate = ppo_config.get("belief_learning_rate")
+    weight_decay = float(ppo_config.get("weight_decay", 0.0))
+    if weight_decay < 0.0:
+        raise ValueError("weight_decay must be non-negative")
+    trainable = [(name, p) for name, p in model.named_parameters() if p.requires_grad]
+    optimizer_class = torch.optim.AdamW if weight_decay > 0.0 else torch.optim.Adam
+    if belief_rate is None or not separate_belief_rate or not isinstance(model, RECURRENT_BASELINE_TYPES):
+        if weight_decay == 0.0:
+            return torch.optim.Adam((p for _, p in trainable), lr=learning_rate, eps=1e-5)
+        return optimizer_class([p for _, p in trainable], lr=learning_rate, eps=1e-5, weight_decay=weight_decay)
+    belief = {id(p) for p in recurrent_belief_parameters(model)}
+    belief.update(id(p) for name, p in trainable if name.startswith("prediction_predictor."))
+    groups: list[dict[str, Any]] = [
+        {"params": [p for _, p in trainable if id(p) not in belief], "weight_decay": weight_decay},
+        {"params": [p for _, p in trainable if id(p) in belief], "lr": float(belief_rate),
+         "weight_decay": weight_decay},
+    ]
+    return optimizer_class([group for group in groups if group["params"]], lr=learning_rate, eps=1e-5)
 
 
 @dataclass(slots=True)
@@ -1551,9 +1594,19 @@ def train_baseline_single(
         device,
     )
     initialize_model(model, model_config, resume=checkpoint is not None)
-    optimizer = torch.optim.Adam(
-        (p for p in model.parameters() if p.requires_grad), lr=float(ppo_config["learning_rate"]), eps=1e-5
-    )
+    optimizer = build_baseline_optimizer(model, ppo_config)
+    if (
+        checkpoint is not None
+        and len(optimizer.param_groups) > 1
+        and len(checkpoint.get("optimizer", {}).get("param_groups", ())) == 1
+    ):
+        # Written before ppo.belief_learning_rate applied to the baselines: the run continues
+        # with the single learning rate it started with (resuming stays exact).
+        LOGGER.warning(
+            "the resume checkpoint has a single optimizer group; ppo.belief_learning_rate is not "
+            "applied to this run"
+        )
+        optimizer = build_baseline_optimizer(model, ppo_config, separate_belief_rate=False)
     imitation = (
         SelfImitationBuffer(int(imitation_config["buffer_size"]), batch.size, float(ppo_config["gamma"]))
         if imitation_config["enabled"] else None
