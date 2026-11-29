@@ -275,3 +275,38 @@ def test_episode_reset_discards_nonfinite_hidden(cell, mode, bad):
     assert all(p.grad is None or torch.isfinite(p.grad).all() for p in model.parameters())
     if mode == "full":
         assert torch.equal(dirty.grad[:, 0], torch.zeros_like(dirty.grad[:, 0]))
+
+
+# --- transformer / Deep Sets encoders crashed on scores=None with use_scores=False (Astra, Neon) ----------
+
+
+def _encoder(kind, use_scores):
+    from sb_pomdp.networks import AlphaPoolBeliefEncoder, BeliefSetEncoder, DeepSetsBeliefEncoder
+
+    common = dict(state_dim=2, d_model=8, feedforward_dim=16, use_scores=use_scores)
+    if kind == "transformer":
+        return BeliefSetEncoder(**common, num_heads=2, num_layers=1, dropout=0.0)
+    if kind == "deepsets":
+        return DeepSetsBeliefEncoder(**common, dropout=0.0)
+    return AlphaPoolBeliefEncoder(**common)
+
+
+@pytest.mark.parametrize("kind", ["transformer", "deepsets", "alpha"])
+def test_particle_only_encoder_accepts_absent_scores(kind):
+    torch.manual_seed(17)
+    model = _encoder(kind, False)
+    particles = torch.randn(3, 4, 2, requires_grad=True)
+    absent = model(particles, None)  # need_scores=False hands the encoder scores=None
+    present = model(particles, torch.randn_like(particles))
+    torch.testing.assert_close(absent, present, rtol=0, atol=0)
+    absent.square().sum().backward()
+    assert particles.grad is not None and torch.isfinite(particles.grad).all()
+
+
+@pytest.mark.parametrize("kind", ["transformer", "deepsets", "alpha"])
+def test_score_encoder_reports_missing_or_misshapen_scores(kind):
+    with pytest.raises(ValueError, match="scores are required"):
+        _encoder(kind, True)(torch.randn(3, 4, 2), None)
+    for use_scores in (False, True):
+        with pytest.raises(ValueError, match="scores must have shape"):
+            _encoder(kind, use_scores)(torch.randn(3, 4, 2), torch.randn(3, 4, 1))
