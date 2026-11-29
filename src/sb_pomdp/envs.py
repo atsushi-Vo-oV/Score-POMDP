@@ -2105,7 +2105,9 @@ class FourierObservationEnv:
         self.oracle_dim = int(environment.oracle_dim) * width
 
     def __getattr__(self, attribute: str) -> Any:
-        return getattr(self._environment, attribute)
+        # copy.deepcopy / pickle probe the new instance before _environment exists; reading it with
+        # self._environment would re-enter __getattr__ forever (RecursionError).
+        return getattr(object.__getattribute__(self, "_environment"), attribute)
 
     def _encode(self, observation: Any) -> np.ndarray:
         return fourier_encode(observation, self._obs_mean, self._obs_std, self._frequencies)
@@ -2131,7 +2133,8 @@ class NormalizedObservationEnv:
         self._obs_mean, self._obs_std, _, _ = _fourier_statistics(name, config)
 
     def __getattr__(self, attribute: str) -> Any:
-        return getattr(self._environment, attribute)
+        # not self._environment: see FourierObservationEnv.__getattr__ (deepcopy / pickle)
+        return getattr(object.__getattribute__(self, "_environment"), attribute)
 
     def _scale(self, observation: Any) -> np.ndarray:
         flat = np.asarray(observation, dtype=np.float64).reshape(-1)
@@ -2184,7 +2187,8 @@ class PreviousRewardEnv:
         self.observation_dim = int(environment.observation_dim) + 1
 
     def __getattr__(self, attribute: str) -> Any:
-        return getattr(self._environment, attribute)
+        # not self._environment: see FourierObservationEnv.__getattr__ (deepcopy / pickle)
+        return getattr(object.__getattribute__(self, "_environment"), attribute)
 
     @staticmethod
     def _append(observation: Any, value: float) -> np.ndarray:

@@ -138,3 +138,30 @@ def test_deterministic_pf_readout_trains_while_ppo_freezes_the_belief():
     assert all(torch.equal(v, after[n]) for n, v in before.items() if n.startswith("transition_net."))
     future.freeze_belief(False)
     assert all(p.requires_grad for p in model.parameters())
+
+
+# --- observation / reward wrappers recursed forever in copy.deepcopy (Astra; reproduced by Fable) ----------
+
+
+import copy  # noqa: E402
+
+import pytest  # noqa: E402
+
+TPS_ENVIRONMENT = {"horizon": 5, "observation_noise_std": 3.0, "teleport_probability": 0.03,
+                   "observation_symmetry": "abs"}
+
+
+@pytest.mark.parametrize("inputs", [
+    {"input_previous_reward": True},
+    {"input_normalize_observations": True},
+    {"input_fourier_frequencies": [1], "input_previous_reward": True},
+])
+def test_encoded_environments_can_be_deep_copied(inputs):
+    environment = make_model_env("mountain_hike", TPS_ENVIRONMENT, 1, inputs)
+    environment.reset(seed=1)
+    clone = copy.deepcopy(environment)  # P3O resampling clones the environments
+    assert clone.observation_dim == environment.observation_dim
+    left, right = environment.step([0.1, -0.1]), clone.step([0.1, -0.1])
+    assert (left[0] == right[0]).all()
+    assert left[1:4] == right[1:4]
+    assert clone._environment is not environment._environment
