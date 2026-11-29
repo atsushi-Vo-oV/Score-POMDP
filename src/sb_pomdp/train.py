@@ -887,9 +887,17 @@ def _next_context(
 
 
 def truncated_step_indices(infos: Sequence[Mapping[str, Any]]) -> list[int]:
-    """Return the environments whose episode ended on the horizon, not a terminal state."""
+    """Return the environments whose episode ended on the horizon, not a terminal state.
 
-    return [index for index, info in enumerate(infos) if bool(info.get("truncated", False))]
+    A step reported as both terminated and truncated (allowed by the Gymnasium API) is terminal:
+    it gets no value bootstrap.
+    """
+
+    return [
+        index
+        for index, info in enumerate(infos)
+        if bool(info.get("truncated", False)) and not bool(info.get("terminated", False))
+    ]
 
 
 def final_step_features(

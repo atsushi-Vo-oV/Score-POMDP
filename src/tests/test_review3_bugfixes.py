@@ -165,3 +165,14 @@ def test_encoded_environments_can_be_deep_copied(inputs):
     assert (left[0] == right[0]).all()
     assert left[1:4] == right[1:4]
     assert clone._environment is not environment._environment
+
+
+# --- a step both terminated and truncated got a value bootstrap (Astra) -----------------------------------
+
+
+def test_termination_takes_precedence_over_truncation():
+    from sb_pomdp.train import truncated_step_indices
+
+    infos = [{"terminated": True, "truncated": True}, {"terminated": False, "truncated": True},
+             {"truncated": False}, {"truncated": True}]
+    assert truncated_step_indices(infos) == [1, 3]
