@@ -563,3 +563,65 @@ def test_auxiliary_prediction_losses_do_not_depend_on_the_microbatch_split():
     assert split.gradient_norm == pytest.approx(whole.gradient_norm, rel=1e-5, abs=1e-6)
     for left, right in zip(whole_model.parameters(), split_model.parameters()):
         torch.testing.assert_close(left, right, rtol=1e-5, atol=1e-6)
+
+
+# --- an update whose minibatches all had non-finite gradients killed the run (Neon) -----------------------
+
+
+SKIP_PPO = {"epochs": 1, "clip_coef": 0.2, "value_coef": 0.5, "entropy_coef": 0.01, "max_grad_norm": 1.0,
+            "normalize_advantage": False, "value_target_transform": "none"}
+
+
+def test_score_update_with_only_nonfinite_minibatches_skips_instead_of_raising():
+    import dataclasses
+    import math
+
+    from sb_pomdp.ppo import update_ppo
+
+    model, model_config, environment = _small_light_v2({"model.continuous_policy_kind": "gaussian"})
+    rollout = _wml_rollout(model, model_config, environment, steps=2, environments=2, weights=(0.5, 0.5))
+    rollout = dataclasses.replace(rollout, wml_weights=None, returns=torch.full((2, 2), float("nan")))
+    before = {name: value.clone() for name, value in model.state_dict().items()}
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+    metrics = update_ppo(model, optimizer, rollout, dict(model_config),
+                         dict(SKIP_PPO, minibatch_size=4, sequence_microbatch_size=2))
+    assert math.isnan(metrics.policy_loss) and math.isnan(metrics.gradient_norm)
+    for name, value in model.state_dict().items():
+        assert torch.equal(value, before[name]), name
+
+
+def test_baseline_updates_with_only_nonfinite_minibatches_skip_instead_of_raising():
+    import math
+
+    from sb_pomdp.baselines import GRUActorCritic, ObservationActorCritic
+    from sb_pomdp.train_baselines import (
+        BaselineRollout,
+        RecurrentReplayPrefix,
+        _update_feedforward,
+        _update_recurrent,
+    )
+
+    steps, environments = 2, 2
+    starts = torch.zeros(steps, environments, dtype=torch.bool)
+    starts[0] = True
+    rollout = BaselineRollout(
+        inputs=torch.zeros(steps, environments, 3), actions=torch.zeros(steps, environments, dtype=torch.long),
+        old_log_prob=torch.zeros(steps, environments), old_values=torch.zeros(steps, environments),
+        rewards=torch.zeros(steps, environments), dones=torch.zeros(steps, environments, dtype=torch.bool),
+        advantages=torch.zeros(steps, environments), returns=torch.full((steps, environments), float("nan")),
+        episode_starts=starts, pre_tanh_actions=None, diffusion_chains=None, hidden_states=None,
+        recurrent_prefixes=(RecurrentReplayPrefix(inputs=torch.zeros(0, 3),
+                                                  episode_starts=torch.zeros(0, dtype=torch.bool)),) * environments,
+    )
+    ppo = dict(SKIP_PPO, minibatch_size=4, sequence_microbatch_size=4)
+    feedforward = ObservationActorCritic(3, action_kind="discrete", hidden_dims=[8], discrete_actions=2)
+    gru = GRUActorCritic(3, action_kind="discrete", hidden_dims=[8], recurrent_hidden_dim=8, discrete_actions=2)
+    for model, update in (
+        (feedforward, lambda m, o: _update_feedforward(m, o, rollout, ppo)),
+        (gru, lambda m, o: _update_recurrent(m, o, rollout, {}, ppo, temporal_gradient_mode="tbptt_1")),
+    ):
+        before = {name: value.clone() for name, value in model.state_dict().items()}
+        metrics = update(model, torch.optim.Adam(model.parameters(), lr=1e-3))
+        assert math.isnan(metrics.policy_loss)
+        for name, value in model.state_dict().items():
+            assert torch.equal(value, before[name]), name

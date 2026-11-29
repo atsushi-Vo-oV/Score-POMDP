@@ -1170,5 +1170,13 @@ def update_ppo(
             batches += 1
 
     if not batches:
+        if skipped_minibatches:
+            # Every minibatch had a non-finite gradient and was skipped (the parameters are
+            # unchanged): report NaN metrics and keep the run going, as for a single skip.
+            LOGGER.warning(
+                "all %d PPO minibatches of this update were skipped (non-finite gradients)",
+                skipped_minibatches,
+            )
+            return PPOMetrics(**{name: float("nan") for name in totals})
         raise RuntimeError("PPO update produced no minibatches")
     return PPOMetrics(**{name: value / batches for name, value in totals.items()})

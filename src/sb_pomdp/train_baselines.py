@@ -483,8 +483,23 @@ def _accumulate_metrics(
 def _finish_metrics(
     totals: dict[str, float],
     batches: int,
+    *,
+    skipped: int = 0,
 ) -> PPOMetrics:
     if batches <= 0:
+        if skipped:
+            # Every minibatch had a non-finite gradient and was skipped (the parameters are
+            # unchanged): report NaN metrics and keep the run going, as for a single skip.
+            LOGGER.warning(
+                "all %d baseline PPO minibatches of this update were skipped (non-finite gradients)",
+                skipped,
+            )
+            return PPOMetrics(
+                **{name: float("nan") for name in totals},
+                initial_energy_gradient_norm=float("nan"),
+                observation_energy_gradient_norm=float("nan"),
+                transition_energy_gradient_norm=float("nan"),
+            )
         raise RuntimeError("baseline PPO update produced no minibatches")
     return PPOMetrics(
         **{name: value / batches for name, value in totals.items()},
@@ -591,6 +606,7 @@ def _update_feedforward(
     )
     totals = _empty_metric_totals()
     batches = 0
+    skipped = 0  # minibatches whose gradient was not finite
 
     for _ in range(int(ppo_config["epochs"])):
         permutation = torch.randperm(size, device=inputs.device)
@@ -621,6 +637,7 @@ def _update_feedforward(
                 ppo_config=ppo_config,
             )
             if values is None:
+                skipped += 1
                 continue
             _accumulate_metrics(
                 totals,
@@ -632,7 +649,7 @@ def _update_feedforward(
                 gradient_norm=values[5],
             )
             batches += 1
-    return _finish_metrics(totals, batches)
+    return _finish_metrics(totals, batches, skipped=skipped)
 
 
 def _replay_recurrent_prefix(
@@ -805,6 +822,7 @@ def _update_recurrent(
     advantages = _normalise_advantages(rollout.advantages, bool(ppo_config["normalize_advantage"]))
     totals = _empty_metric_totals()
     batches = 0
+    skipped = 0  # minibatches whose gradient was not finite
 
     for _ in range(int(ppo_config["epochs"])):
         permutation = torch.randperm(num_envs, device=rollout.inputs.device)
@@ -921,13 +939,15 @@ def _update_recurrent(
                     gradient_norm=values[5],
                 )
                 batches += 1
+            else:
+                skipped += 1
             processed_transitions += transitions
         if processed_transitions != rollout.size:
             raise RuntimeError(
                 "recurrent PPO did not consume exactly one rollout per epoch: "
                 f"processed={processed_transitions}, expected={rollout.size}"
             )
-    return _finish_metrics(totals, batches)
+    return _finish_metrics(totals, batches, skipped=skipped)
 
 
 def _update_recurrent_prediction(
@@ -953,6 +973,7 @@ def _update_recurrent_prediction(
     previous_actions = rollout.inputs[..., observation_dim : observation_dim + action_feature_dim]
     totals = _empty_metric_totals()
     batches = 0
+    skipped = 0  # minibatches whose gradient was not finite
     for _ in range(int(ppo_config["epochs"])):
         permutation = torch.randperm(num_envs, device=rollout.inputs.device)
         for start_index in range(0, num_envs, environments_per_minibatch):
@@ -980,6 +1001,7 @@ def _update_recurrent_prediction(
                 model.parameters(), float(ppo_config["max_grad_norm"])
             )
             if not finite:
+                skipped += 1
                 continue
             optimizer.step()
             zero = loss.new_zeros(())
@@ -993,7 +1015,7 @@ def _update_recurrent_prediction(
                 gradient_norm=gradient_norm,
             )
             batches += 1
-    return _finish_metrics(totals, batches)
+    return _finish_metrics(totals, batches, skipped=skipped)
 
 
 @torch.no_grad()
