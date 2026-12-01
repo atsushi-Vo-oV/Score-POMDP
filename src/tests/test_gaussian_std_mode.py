@@ -60,3 +60,38 @@ def test_invalid_settings_are_rejected() -> None:
         load_config("config/local.json").with_overrides({"model.gaussian_std_mode": "fixed"})
     with pytest.raises(ConfigError):
         load_config("config/local.json").with_overrides({"model.gaussian_log_std_init": 3.0})
+    with pytest.raises(ConfigError):
+        load_config("config/local.json").with_overrides({"model.gaussian_squashed_entropy": "yes"})
+
+
+def test_squashed_entropy_matches_monte_carlo_and_penalizes_saturation() -> None:
+    policy = TanhGaussianPolicy(3, [-1.0, -2.0], [1.0, 2.0], [8])
+    assert policy.squashed_entropy is False
+    configure_gaussian_std(
+        policy,
+        {"gaussian_std_mode": "parameter", "gaussian_log_std_init": -0.3, "gaussian_squashed_entropy": True},
+    )
+    assert policy.squashed_entropy is True
+    condition = torch.randn(6, 3)
+    dist = policy.distribution(condition)
+    _, ent_quad = policy.log_prob(condition, pre_tanh_action=dist.base_dist.loc)
+    torch.manual_seed(0)
+    z = dist.base_dist.rsample((4000,))
+    log_jac = (policy.action_scale.log() + 2.0 * (torch.log(torch.tensor(2.0)) - z - torch.nn.functional.softplus(-2.0 * z))).sum(dim=-1)
+    ent_mc = dist.entropy() + log_jac.mean(dim=0)
+    assert torch.allclose(ent_quad, ent_mc, atol=0.03)
+    # Increasing |mean| reduces squashed entropy (unlike pre-tanh Normal.entropy()).
+    with torch.no_grad():
+        for layer in policy.parameter_network.modules():
+            if isinstance(layer, torch.nn.Linear):
+                layer.weight.zero_()
+                layer.bias.zero_()
+    c0 = torch.zeros(1, 3)
+    _, ent_zero = policy.log_prob(c0, pre_tanh_action=torch.zeros(1, 2))
+    last_linear = [m for m in policy.parameter_network.modules() if isinstance(m, torch.nn.Linear)][-1]
+    with torch.no_grad():
+        last_linear.bias[:2].fill_(3.0)
+    _, ent_sat = policy.log_prob(c0, pre_tanh_action=torch.zeros(1, 2))
+    assert float(ent_sat) < float(ent_zero) - 2.0
+    ent_sat.sum().backward()
+    assert last_linear.bias.grad is not None and float(last_linear.bias.grad[0]) < 0.0

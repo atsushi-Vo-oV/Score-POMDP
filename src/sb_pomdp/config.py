@@ -252,6 +252,7 @@ _MODEL_KEYS = frozenset(
         "prediction_head",
         "gaussian_std_mode",
         "gaussian_log_std_init",
+        "gaussian_squashed_entropy",
         "input_fourier_frequencies",
         "input_previous_reward",
         "input_normalize_observations",
@@ -474,6 +475,7 @@ _LEGACY_DEFAULTS: dict[str, dict[str, JSONValue]] = {
         # starting at gaussian_log_std_init (as in common PPO code).
         "gaussian_std_mode": "network",
         "gaussian_log_std_init": 0.0,
+        "gaussian_squashed_entropy": False,
         # Every run so far fed the raw observations (and true-state features).  A non-empty list of
         # positive integers k: inputs standardised with statistics from random-action episodes (the
         # same procedure for every task) and extended by sin / cos (k pi z / 3) (sb_pomdp.envs).
@@ -1158,6 +1160,7 @@ def _validate_model(value: Any) -> Mapping[str, Any]:
     log_std_init = section["gaussian_log_std_init"]
     if isinstance(log_std_init, bool) or not isinstance(log_std_init, (int, float)) or not -5.0 <= float(log_std_init) <= 2.0:
         raise ConfigError("model.gaussian_log_std_init must be a number in [-5, 2]")
+    _boolean(section["gaussian_squashed_entropy"], "model.gaussian_squashed_entropy")
     _integer(section["future_prediction_steps"], "model.future_prediction_steps", minimum=0)
     _integer(section["future_prediction_max_lead"], "model.future_prediction_max_lead")
     _positive_number(section["future_prediction_learning_rate"], "model.future_prediction_learning_rate")

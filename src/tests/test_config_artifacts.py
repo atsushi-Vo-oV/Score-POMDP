@@ -90,6 +90,7 @@ _LEGACY_MODEL_DEFAULTS: dict[str, object] = {
     "prediction_head": "condition",
     "gaussian_std_mode": "network",
     "gaussian_log_std_init": 0.0,
+    "gaussian_squashed_entropy": False,
     "input_fourier_frequencies": [],
     "input_previous_reward": False,
     "input_normalize_observations": False,

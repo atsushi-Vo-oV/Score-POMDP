@@ -92,6 +92,7 @@ EVALUATION_FIELDS = (
     "mean_return",
     "std_return",
     "mean_length",
+    "terminated_rate",
     "action_saturation_fraction",
 )
 SUMMARY_FIELDS = (
@@ -996,6 +997,7 @@ def evaluate(
     generator.manual_seed(seed)
     returns: list[float] = []
     lengths: list[int] = []
+    terminated_flags: list[float] = []
     saturation_fractions: list[float] = []
     arrays: dict[str, np.ndarray] = {}
 
@@ -1070,6 +1072,7 @@ def evaluate(
             arrays[f"{prefix}_states"] = np.asarray(episode_states, dtype=np.float32)
             returns.append(episode_return)
             lengths.append(len(episode_rewards))
+            terminated_flags.append(1.0 if terminated else 0.0)
     finally:
         torch.set_rng_state(cpu_rng_state)
         if cuda_rng_state is not None:
@@ -1081,6 +1084,7 @@ def evaluate(
             "mean_return": float(np.mean(returns)),
             "std_return": float(np.std(returns)),
             "mean_length": float(np.mean(lengths)),
+            "terminated_rate": float(np.mean(terminated_flags)),
             "action_saturation_fraction": (
                 float(np.mean(saturation_fractions)) if saturation_fractions else float("nan")
             ),
@@ -1470,16 +1474,21 @@ def _restore_trainer_state(
     best_evaluation = float(best_evaluation)
     latest_evaluation = state_dict["latest_evaluation"]
     if latest_evaluation is not None:
-        evaluation_fields = {
+        required_evaluation_fields = {
             "mean_return",
             "std_return",
             "mean_length",
             "action_saturation_fraction",
         }
-        if not isinstance(latest_evaluation, Mapping) or set(latest_evaluation) != evaluation_fields:
+        allowed_evaluation_fields = required_evaluation_fields | {"terminated_rate"}
+        if (
+            not isinstance(latest_evaluation, Mapping)
+            or not required_evaluation_fields.issubset(latest_evaluation)
+            or not set(latest_evaluation).issubset(allowed_evaluation_fields)
+        ):
             raise ValueError("checkpoint latest_evaluation has invalid fields")
         latest_evaluation = {
-            key: float(latest_evaluation[key]) for key in evaluation_fields
+            key: float(latest_evaluation[key]) for key in latest_evaluation
         }
         if not all(
             np.isfinite(value)
@@ -2703,11 +2712,13 @@ def train_single(
                     name=f"evaluation_{mode}_trajectories_{update:06d}",
                 )
                 LOGGER.info(
-                    "evaluation mode=%s update=%d return=%.3f +/- %.3f",
+                    "evaluation mode=%s update=%d return=%.3f +/- %.3f len=%.1f terminated=%.2f",
                     mode,
                     update,
                     evaluation["mean_return"],
                     evaluation["std_return"],
+                    evaluation["mean_length"],
+                    evaluation["terminated_rate"],
                 )
                 if deterministic_evaluation:
                     latest_evaluation = evaluation

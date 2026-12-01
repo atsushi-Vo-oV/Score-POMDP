@@ -68,6 +68,7 @@ tagr（鬼ごっこ、距離観測、1293）、tagre（楕円距離、環境 64�
 | 59 | 更新式を変えずに記憶を学ばせる: 履歴全体の再生(light v2、信念だけ) | [59-light-memory-without-rule-change.md](59-light-memory-without-rule-change.md) | tps | 2026-11-30: 結果(第 1・2 弾とも記憶なし、履歴全体の再生は成績を約 100 下げる) |
 | 60 | 直前の報酬の入力を全モデルで「あり / なし」比較(環境 64) | [60-reward-input-table.md](60-reward-input-table.md) | mirror2 / tps | 2026-11-30: seed 10・11 の結果(tps の差は主に報酬の利用、GRU +70 > PF +33 > light +17)、seed 12〜14 は待ち |
 | 61 | 粒子の信念が厳密な事後分布の 2 峰を表しているか(診断、light v2 / PF v3) | [61-multimodality-probe.md](61-multimodality-probe.md) | mirror2 / tps | 2026-11-30: 結果(どちらも事後分布に沿った多峰なし、review 3 の改善版も単峰) |
+| 62 | ゴール到着目標版 mirror2 / tps での全モデル比較（light v2 / GRU / PF v3 / MLP、環境 64） | [62-hike-goal-arrival.md](62-hike-goal-arrival.md) | mirror2-goal / tps-goal | 2026-12-02: 評価指標 `terminated_rate`・設定 8 個・ジョブ 40 本を準備し、木 v72 へ投入（seed 10・11 先行） |
 | 10 | 楕円距離観測（能動的センシング）で信念は効くか | [10-tagre-elliptic.md](10-tagre-elliptic.md) | tagre | 2 seed 完走（FLOPs 未一致に注意） |
 | 11 | 画像観測（Minecraft）で動くか | [11-minecraft.md](11-minecraft.md) | MineRL | ほぼ完走 |
 | 12 | 現在観測を方策に直結すると差は埋まるか（leak 2 × 3） | [12-obs-leak.md](12-obs-leak.md) | tagr / mirror2 | seed 10〜11 完走、12〜14 待ち |

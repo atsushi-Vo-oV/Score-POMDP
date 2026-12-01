@@ -307,7 +307,7 @@ def _to_env_action(normalised: torch.Tensor, spec: Any) -> np.ndarray:
 @torch.no_grad()
 def _evaluate(adapter, heads, *, task, environment_config, episodes, seed, exploration_noise, deterministic,
               latent_dim, device) -> dict[str, float]:
-    returns, lengths = [], []
+    returns, lengths, terminated_flags = [], [], []
     rng = np.random.default_rng(seed)
     for episode in range(episodes):
         env = make_model_env(task, environment_config, seed + episode, adapter.model_config)
@@ -331,8 +331,9 @@ def _evaluate(adapter, heads, *, task, environment_config, episodes, seed, explo
                 break
         returns.append(total)
         lengths.append(length)
+        terminated_flags.append(1.0 if terminated else 0.0)
     return {"mean_return": float(np.mean(returns)), "std_return": float(np.std(returns)),
-            "mean_length": float(np.mean(lengths))}
+            "mean_length": float(np.mean(lengths)), "terminated_rate": float(np.mean(terminated_flags))}
 
 
 def train_td3_single(

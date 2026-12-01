@@ -247,17 +247,21 @@ class DiffusionPolicy(nn.Module):
 
 
 def configure_gaussian_std(model: nn.Module, model_config: Mapping[str, Any]) -> nn.Module:
-    """Apply ``model.gaussian_std_mode`` to every Gaussian policy of ``model`` (no-op for "network")."""
+    """Apply ``model.gaussian_std_mode`` and ``model.gaussian_squashed_entropy`` to every Gaussian policy."""
 
     mode = str(model_config.get("gaussian_std_mode", "network"))
-    if mode == "network":
-        return model
-    if mode != "parameter":
+    if mode not in {"network", "parameter"}:
         raise ValueError("model.gaussian_std_mode must be network or parameter")
+    squashed_entropy = bool(model_config.get("gaussian_squashed_entropy", False))
+    if mode == "network" and not squashed_entropy:
+        return model
     initial = float(model_config.get("gaussian_log_std_init", 0.0))
     for module in model.modules():
         if isinstance(module, TanhGaussianPolicy):
-            module.use_state_independent_std(initial)
+            if mode == "parameter":
+                module.use_state_independent_std(initial)
+            if squashed_entropy:
+                module.use_squashed_entropy()
     return model
 
 
@@ -312,6 +316,10 @@ class TanhGaussianPolicy(nn.Module):
         # Opt-in (model.gaussian_std_mode = "parameter"): one learned log standard deviation per
         # action dimension, independent of the condition; the network's log-std outputs are unused.
         self.log_std: nn.Parameter | None = None
+        # Opt-in (model.gaussian_squashed_entropy = True): exact squashed-Gaussian entropy
+        # H(tanh(Z) * scale + bias) = H(Z) + sum_i (log(scale_i) + E[log(1 - tanh^2(Z_i))])
+        # evaluated with 5-point Gauss-Hermite quadrature so the entropy bonus also acts on |mean|.
+        self.squashed_entropy: bool = False
 
     def use_state_independent_std(self, initial_log_std: float) -> None:
         """Replace the condition-dependent log standard deviation by one learned parameter per dimension."""
@@ -320,6 +328,11 @@ class TanhGaussianPolicy(nn.Module):
             raise ValueError("initial_log_std must be finite and within the log-std bounds")
         device = self.action_scale.device
         self.log_std = nn.Parameter(torch.full((self.action_dim,), float(initial_log_std), device=device))
+
+    def use_squashed_entropy(self) -> None:
+        """Enable exact squashed-action entropy via 5-point Gauss-Hermite quadrature."""
+
+        self.squashed_entropy = True
 
     def distribution(self, condition: torch.Tensor) -> Independent:
         if condition.ndim < 2:
@@ -382,7 +395,24 @@ class TanhGaussianPolicy(nn.Module):
             math.log(2.0) - latent - functional.softplus(-2.0 * latent)
         )
         log_abs_jacobian = (self.action_scale.log() + log_one_minus_tanh_squared).sum(dim=-1)
-        return distribution.log_prob(latent) - log_abs_jacobian, distribution.entropy()
+        entropy = distribution.entropy()
+        if self.squashed_entropy:
+            # 5-point Gauss-Hermite quadrature for E_{eps ~ N(0,1)}[log(1 - tanh^2(mu + sigma * eps))].
+            # Nodes are sqrt(2) * roots of H_5; weights are w_k / sqrt(pi) summing to 1.
+            nodes = condition.new_tensor(
+                [-2.8569700138728056, -1.3556261799742659, 0.0, 1.3556261799742659, 2.8569700138728056]
+            )
+            weights = condition.new_tensor(
+                [0.011257411327720689, 0.22207592200561264, 0.5333333333333333, 0.22207592200561264, 0.011257411327720689]
+            )
+            mean = distribution.base_dist.loc.unsqueeze(-1)
+            scale = distribution.base_dist.scale.unsqueeze(-1)
+            z = mean + scale * nodes
+            expected_log_jac = (
+                2.0 * (math.log(2.0) - z - functional.softplus(-2.0 * z)) * weights
+            ).sum(dim=-1)
+            entropy = entropy + (self.action_scale.log() + expected_log_jac).sum(dim=-1)
+        return distribution.log_prob(latent) - log_abs_jacobian, entropy
 
     def sample(
         self,
